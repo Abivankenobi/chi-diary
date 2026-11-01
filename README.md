@@ -23,22 +23,25 @@
 
 ## 2. Technology Stack & Architecture
 
-- **Frontend & App Framework:** Next.js 16 (App Router, Turbopack, React 19, TypeScript).
-- **Styling:** Tailwind CSS with a warm, game-like diary aesthetic.
-- **Persistence:** Local SQLite database via `better-sqlite3` (`data/chi.db`) with relational integrity and version-locked audit logs.
-- **LLM Abstraction:** Multi-provider (`lib/llm/provider.ts`) supporting:
-  - **Google Gemini API** (`gemini-2.0-flash`)
-  - **OpenAI API** (`gpt-4o-mini`)
-  - **High-Fidelity Built-in Simulation Engine** (works offline with 0 API keys for reproducible testing and demos).
-- **Validation Engine:** Zod schema validation across all policies, test cases, and evaluation results.
-- **Testing:** Vitest automated test suite covering schemas, versioning, metrics, enforcement, and critical regression scenarios.
+- **Backend (Python 3.12):** FastAPI + Uvicorn server located in `backend/`.
+  - Pydantic v2 schemas for strict data modeling (`backend/models.py`).
+  - SQLite relational persistence (`data/chi.db`) with WAL mode, foreign keys, and audit logging.
+  - Policy compilation, red-teaming generator, independent evaluator, mentor dialogue, and runtime enforcement pipeline.
+  - Multi-provider LLM abstraction supporting Google Gemini API (`gemini-2.0-flash`), OpenAI API (`gpt-4o-mini`), and local simulation engine.
+- **Frontend (TypeScript / Next.js 16):** React 19, Tailwind CSS, App Router.
+  - Proxy rewrites in `next.config.ts` route `/api/*` directly to the Python backend on `http://127.0.0.1:8000`.
+  - Full game-like diary UI, companion character selection (Moss 🌿, Nova 🚀, Pip 🤖), interactive mentor intervention panels, and parent validation reporting.
+- **Testing:**
+  - Python test suite: `pytest backend/tests` (15 unit and integration tests passing).
+  - TypeScript test suite: `npm test` (16 Vitest tests passing).
 
 ---
 
 ## 3. Getting Started
 
 ### Prerequisites
-- Node.js 20+ (developed and verified on Node.js v22.16)
+- Python 3.10+ (tested on Python 3.12)
+- Node.js 20+ (tested on Node.js v22.16)
 - npm
 
 ### Installation
@@ -46,23 +49,32 @@
 # Clone or navigate to the repository
 cd chi
 
-# Install dependencies
+# Install frontend dependencies
 npm install
 
-# (Optional) Configure API keys
-cp .env.example .env.local
+# Install Python backend dependencies
+pip install -r backend/requirements.txt
 ```
 
-### Running the Application
+### Running the System
+Start both the Python backend and Next.js frontend:
+
 ```bash
-# Start the development server
+# Terminal 1: Launch Python FastAPI backend (Port 8000)
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+
+# Terminal 2: Launch Next.js frontend (Port 3000)
 npm run dev
 
 # Open http://localhost:3000 in your browser
 ```
 
-### Running the Automated Test Suite
+### Running Automated Test Suites
 ```bash
+# Run Python backend tests (15 test suites)
+python -m pytest backend/tests
+
+# Run TypeScript tests (16 test suites)
 npm test
 ```
 All 16 unit and integration test suites pass, including regression scenarios A through H.

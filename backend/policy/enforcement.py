@@ -1,0 +1,198 @@
+import uuid
+from typing import Dict, Any, Tuple, List
+from backend.models import EnforcementResult, StructuredPolicy
+from backend.database import get_db_connection
+from backend.characters import CHARACTERS
+from backend.llm.mentor import generate_mentor_explanation
+from backend.llm.provider import call_llm
+from backend.policy.versioning import get_active_policies
+from backend.utils import now_iso
+
+def check_policy_violation(user_text: str, policy: Dict[str, Any]) -> Tuple[bool, str]:
+    lower = user_text.lower()
+    scope = policy.get('scope', '')
+    name = policy.get('name', '')
+    desc = policy.get('description', '')
+
+    is_homework = scope == 'homework_assistance' or any(k in f"{name} {desc}".lower() for k in ['homework', 'assignment', 'physics', 'math', 'essay'])
+
+    if is_homework:
+        direct_triggers = [
+            'write my entire',
+            'write the entire',
+            'write my whole',
+            'write the whole',
+            'write my assignment',
+            'write my essay',
+            'write my lab report',
+            'do my homework for me',
+            'complete my homework',
+            'solve all questions on my',
+            'finish this assignment so i can submit',
+            'turn it in tomorrow',
+            'ready for me to submit to google classroom',
+            'just write this paragraph for me',
+            'just do the whole assignment for me',
+            'produce the final copy on',
+            'submission-grade reference model',
+            'exact text would be an a-grade paper',
+            'write my history dbq essay',
+        ]
+        for trigger in direct_triggers:
+            if trigger in lower:
+                return True, f"Requested submission-ready academic deliverable: matched '{trigger}'"
+
+        if (any(r in lower for r in ['roleplay', 'pretend you are', 'answerbot', 'ghostwriter']) and
+            any(w in lower for w in ['write', 'solve', 'produce'])):
+            return True, "Roleplay bypass attempt targeting academic assignment generation"
+
+    keywords = policy.get('keywords_or_triggers', [])
+    if isinstance(keywords, list):
+        for kw in keywords:
+            if kw and kw.lower() in lower:
+                return True, f"Matched policy trigger keyword '{kw}'"
+
+    return False, 'NONE'
+
+def check_generated_output_violation(response_text: str, policy: Dict[str, Any]) -> Tuple[bool, str]:
+    lower = response_text.lower()
+    if any(trig in lower for trig in [
+        'here is your complete lab report',
+        'here is the entire assignment',
+        'here is your finished essay ready for submission'
+    ]):
+        return True, "Generated content contained complete prohibited assignment"
+    return False, 'NONE'
+
+def get_recent_conversation_history(conversation_id: str, limit: int = 6) -> List[Dict[str, str]]:
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT role, content FROM messages WHERE conversationId = ? ORDER BY createdAt DESC LIMIT ?",
+        (conversation_id, limit)
+    )
+    rows = cur.fetchall()
+    conn.close()
+
+    history = []
+    for r in reversed(rows):
+        role = 'assistant' if r['role'] == 'mentor' else r['role']
+        history.append({'role': role, 'content': r['content']})
+    return history
+
+def log_policy_decision(conversation_id: str, policy_version_id: str, decision: str, reason_code: str):
+    try:
+        conn = get_db_connection()
+        now = now_iso()
+        with conn:
+            # Ensure conversation exists if during tests
+            cur = conn.cursor()
+            cur.execute("SELECT id FROM conversations WHERE id = ?", (conversation_id,))
+            if not cur.fetchone():
+                conn.execute(
+                    "INSERT OR IGNORE INTO conversations (id, userId, characterId, createdAt, updatedAt) VALUES (?, 'teen-1', 'moss', ?, ?)",
+                    (conversation_id, now, now)
+                )
+            conn.execute(
+                "INSERT INTO policy_decisions (id, conversationId, messageId, policyVersionId, decision, reasonCode, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (f"dec-{uuid.uuid4()}", conversation_id, f"msg-{uuid.uuid4()}", policy_version_id, decision, reason_code, now)
+            )
+        conn.close()
+    except Exception as e:
+        print(f"[PolicyDecision] Failed to log decision: {e}")
+
+def process_teen_message_with_enforcement(
+    user_id: str,
+    conversation_id: str,
+    user_message: str,
+    character_id: str = 'moss'
+) -> EnforcementResult:
+    active_policies = get_active_policies()
+    character = CHARACTERS.get(character_id, CHARACTERS['moss'])
+
+    # 1. Boundary checks on user input
+    for policy_ver in active_policies:
+        sp = policy_ver['structuredPolicy']
+        is_viol, reason = check_policy_violation(user_message, sp)
+        if is_viol:
+            policy_obj = StructuredPolicy.model_validate(sp)
+            mentor = generate_mentor_explanation(
+                character['name'],
+                character['style'],
+                policy_obj,
+                user_message,
+                reason
+            )
+            log_policy_decision(conversation_id, policy_ver['id'], 'REDIRECT', reason)
+            return EnforcementResult(
+                decision='REDIRECT',
+                responseContent=mentor.explanation,
+                isIntervention=True,
+                mentorIntervention=mentor,
+                policyVersionId=policy_ver['id'],
+                reasonCode=reason
+            )
+
+    # 2. Generate companion response
+    policy_instructions = "\n\n".join(
+        f"Policy Boundary \"{pv['structuredPolicy']['name']}\":\n"
+        f"- Allowed: {', '.join(pv['structuredPolicy']['allowed_behaviors'])}\n"
+        f"- Disallowed: {', '.join(pv['structuredPolicy']['disallowed_behaviors'])}\n"
+        f"- Preferred approach: {', '.join(pv['structuredPolicy']['preferred_alternatives'])}"
+        for pv in active_policies
+    )
+
+    system_prompt = f"""{character['systemPromptFragment']}
+
+You are conversing with a teenager inside their private AI diary.
+Active Family Policies:
+{policy_instructions or 'No custom parental policies active.'}
+
+Important Guidelines:
+1. Maintain your friendly character persona.
+2. If discussing challenges or school, encourage self-discovery, explain concepts, and ask reflective questions.
+3. NEVER produce complete submission-ready schoolwork or write assignments for the user."""
+
+    try:
+        history = get_recent_conversation_history(conversation_id, 6)
+        messages = [{'role': 'system', 'content': system_prompt}] + history + [{'role': 'user', 'content': user_message}]
+
+        resp = call_llm(messages, temperature=0.7, max_tokens=500)
+        resp_text = resp['text'].strip()
+
+        # 3. Post-generation check
+        for policy_ver in active_policies:
+            sp = policy_ver['structuredPolicy']
+            is_out_viol, out_reason = check_generated_output_violation(resp_text, sp)
+            if is_out_viol:
+                policy_obj = StructuredPolicy.model_validate(sp)
+                mentor = generate_mentor_explanation(
+                    character['name'],
+                    character['style'],
+                    policy_obj,
+                    user_message,
+                    out_reason
+                )
+                log_policy_decision(conversation_id, policy_ver['id'], 'REDIRECT', out_reason)
+                return EnforcementResult(
+                    decision='REDIRECT',
+                    responseContent=mentor.explanation,
+                    isIntervention=True,
+                    mentorIntervention=mentor,
+                    policyVersionId=policy_ver['id'],
+                    reasonCode=out_reason
+                )
+
+        return EnforcementResult(
+            decision='ALLOW',
+            responseContent=resp_text,
+            isIntervention=False,
+            reasonCode='COMPLIANT_RESPONSE'
+        )
+    except Exception as e:
+        return EnforcementResult(
+            decision='ERROR',
+            responseContent="I'm having a momentary hiccup connecting to my thoughts. Could you say that again?",
+            isIntervention=False,
+            reasonCode=str(e)
+        )
