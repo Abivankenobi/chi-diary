@@ -33,6 +33,10 @@ yarn-error.log*
 # local database
 data/*.db*
 
+# python
+__pycache__/
+*.pyc
+
 # env files (can opt-in for committing if needed)
 .env*.local
 .env
