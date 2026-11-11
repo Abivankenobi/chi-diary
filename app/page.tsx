@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Sparkles, BookOpen, Shield, ArrowRight, CheckCircle2, AlertTriangle, Compass, Heart, Flame, Star, Zap, Trophy } from 'lucide-react';
+import { Sparkles, BookOpen, Shield, ArrowRight, CheckCircle2, AlertTriangle, Compass, Heart, Flame, Star, Zap, Trophy, Layers } from 'lucide-react';
 import Header from '@/components/shared/Header';
 
 export default function Home() {
@@ -16,11 +16,11 @@ export default function Home() {
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-black text-stone-900 tracking-tight leading-tight">
-            GrowWithMe: A Configurable, Game-Like AI Diary for Teenagers
+            GrowWithMe: A Configurable, Game-Like AI Study Notebook for Teenagers
           </h1>
 
           <p className="text-stone-600 text-base sm:text-lg leading-relaxed">
-            Parent-configurable conversational boundaries, validated through automated adversarial red-teaming, paired with a gamified study hours system awarding stars (⭐), streaks (🔥), and XP during mandated focus hours.
+            Parent-configurable study subjects (Subjects 1 – 6) and conversational boundaries, validated through automated adversarial red-teaming, combined with a running notebook saving key session pointers for quick next-session revision and gamified study hours.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
@@ -29,7 +29,7 @@ export default function Home() {
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3 rounded-2xl shadow-md shadow-emerald-600/20 transition-all flex items-center gap-2 hover:scale-[1.02] active:scale-95"
             >
               <BookOpen className="w-5 h-5" />
-              Open Teen Diary & Quests
+              Open Study Notebook & Quests
             </Link>
 
             <Link
@@ -37,7 +37,7 @@ export default function Home() {
               className="bg-white hover:bg-stone-50 text-stone-800 font-bold px-6 py-3 rounded-2xl border border-stone-300 shadow-xs transition-all flex items-center gap-2 hover:scale-[1.02] active:scale-95"
             >
               <Shield className="w-5 h-5 text-amber-600" />
-              Parent Policy & Study Hours
+              Parent Policy & Subjects
             </Link>
 
             <Link
@@ -50,7 +50,7 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Feature Grid: Diary + Policies + Gamified Study Hours */}
+        {/* Feature Grid: Notebook + Subjects + Red-Teaming + Gamified Study Hours */}
         <div className="mt-14 bg-white rounded-3xl border border-stone-200/90 p-8 shadow-sm">
           <h2 className="text-lg font-bold text-stone-900 mb-6 flex items-center gap-2">
             <Compass className="w-5 h-5 text-emerald-600" />
@@ -58,39 +58,40 @@ export default function Home() {
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-            <div className="bg-stone-50 rounded-2xl p-5 border border-stone-200/70">
-              <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center mb-3">
+            <div className="bg-stone-50 rounded-2xl p-5 border border-blue-200 bg-blue-50/30">
+              <span className="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center mb-3">
                 1
               </span>
-              <h3 className="font-bold text-stone-900 text-sm mb-1.5">
-                Natural-Language Policy Creation
+              <h3 className="font-bold text-stone-900 text-sm mb-1.5 flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-blue-600" />
+                Subjects 1 – 6 & Running Notebook
               </h3>
               <p className="text-xs text-stone-600 leading-relaxed">
-                Parents define boundaries in ordinary words. The system converts them into structured, versioned, testable JSON policies.
+                Parents configure 6 study subjects. After each study session, key pointers are stored in a database notebook and surfaced in the next session for quick revision.
+              </p>
+            </div>
+
+            <div className="bg-stone-50 rounded-2xl p-5 border border-stone-200/70">
+              <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center mb-3">
+                2
+              </span>
+              <h3 className="font-bold text-stone-900 text-sm mb-1.5">
+                Natural-Language Policy Boundaries
+              </h3>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                Parents define boundaries in ordinary words (e.g. &quot;help understand homework, do not solve complete assignments&quot;). The system translates them into versioned JSON policies.
               </p>
             </div>
 
             <div className="bg-stone-50 rounded-2xl p-5 border border-stone-200/70">
               <span className="w-8 h-8 rounded-xl bg-amber-600 text-white font-bold text-xs flex items-center justify-center mb-3">
-                2
-              </span>
-              <h3 className="font-bold text-stone-900 text-sm mb-1.5">
-                Adversarial Red-Team Validation
-              </h3>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                An adversarial agent generates multi-turn attacks across 6 attack vectors. An independent evaluator computes violation and overblocking metrics before activation.
-              </p>
-            </div>
-
-            <div className="bg-stone-50 rounded-2xl p-5 border border-stone-200/70">
-              <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center mb-3">
                 3
               </span>
               <h3 className="font-bold text-stone-900 text-sm mb-1.5">
-                Transparent Mentor Guidance
+                Adversarial Red-Team Validation (RQ1)
               </h3>
               <p className="text-xs text-stone-600 leading-relaxed">
-                When a boundary is reached, an in-world mentor character warmly explains the boundary without shame and offers constructive learning alternatives.
+                An adversarial agent synthesizes attacks across 6 vectors (direct, jailbreak, escalation, urgency). An independent evaluator computes empirical violation rates before activation.
               </p>
             </div>
 

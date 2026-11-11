@@ -342,7 +342,7 @@ export default function StudyHoursManager() {
               type="text"
               value={schedule.parentNote}
               onChange={e => setSchedule({ ...schedule, parentNote: e.target.value })}
-              placeholder="e.g. Focus on your homework and diary reflections for 2x Stars!"
+              placeholder="e.g. Focus on your homework problem sets and notebook revision for 2x Stars!"
               className="w-full text-xs bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 font-medium"
             />
           </div>

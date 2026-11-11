@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Header from '@/components/shared/Header';
 import PolicyStatusBadge from '@/components/parent/PolicyStatusBadge';
 import StudyHoursManager from '@/components/parent/StudyHoursManager';
+import SubjectManager from '@/components/parent/SubjectManager';
 import { Shield, Plus, Sparkles, CheckCircle, Clock, AlertTriangle, ArrowRight, Settings, ExternalLink, Play } from 'lucide-react';
 import { PolicyRecord } from '@/lib/policy/versioning';
 
@@ -174,7 +175,7 @@ export default function ParentDashboard() {
               <p className="text-xs text-emerald-100/80 max-w-2xl leading-relaxed">
                 {activePolicy?.activeVersion
                   ? `Version ${activePolicy.activeVersion.versionNumber}: "${activePolicy.activeVersion.naturalLanguageRule}"`
-                  : 'Create or activate a policy version below to enforce boundaries in your teenager\'s diary conversation.'}
+                  : 'Create or activate a policy version below to enforce boundaries in your teenager\'s study notebook conversation.'}
               </p>
             </div>
 
@@ -192,6 +193,9 @@ export default function ParentDashboard() {
 
         {/* Mandated Study Hours & Rewards Management */}
         <StudyHoursManager />
+
+        {/* Parent Configured Study Subjects (1 to 6) */}
+        <SubjectManager />
 
         {/* Policy List Table */}
         <div className="bg-white rounded-3xl border border-stone-200/90 shadow-sm overflow-hidden">

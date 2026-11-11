@@ -1,11 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.database import init_db
-from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification
+from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification, subjects, notebook
 
 app = FastAPI(
     title="GrowWithMe Backend",
-    description="Python FastAPI backend for GrowWithMe - Configurable, Game-Like AI Diary with Adversarial Policy Validation and Gamified Study Hours",
+    description="Python FastAPI backend for GrowWithMe - Configurable, Game-Like AI Study Notebook with Adversarial Policy Validation and Gamified Study Hours",
     version="1.0.0"
 )
 
@@ -25,6 +25,8 @@ def on_startup():
 app.include_router(auth.router)
 app.include_router(character.router)
 app.include_router(diary.router)
+app.include_router(notebook.router)
+app.include_router(subjects.router)
 app.include_router(chat.router)
 app.include_router(policies.router)
 app.include_router(validation.router)

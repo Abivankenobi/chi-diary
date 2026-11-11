@@ -43,6 +43,33 @@ def init_db():
                 updatedAt TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS study_subjects (
+                id TEXT PRIMARY KEY,
+                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                subjectNumber INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                targetGoal TEXT NOT NULL,
+                color TEXT NOT NULL DEFAULT 'emerald',
+                createdAt TEXT NOT NULL,
+                updatedAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS notebook_entries (
+                id TEXT PRIMARY KEY,
+                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                subjectId TEXT,
+                subjectNumber INTEGER NOT NULL DEFAULT 1,
+                subjectName TEXT NOT NULL,
+                sessionTitle TEXT NOT NULL,
+                keyPointers TEXT NOT NULL,
+                sessionNotes TEXT NOT NULL,
+                durationMinutes INTEGER NOT NULL DEFAULT 25,
+                duringStudyHours INTEGER NOT NULL DEFAULT 0,
+                starsEarned INTEGER NOT NULL DEFAULT 0,
+                createdAt TEXT NOT NULL,
+                updatedAt TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS conversations (
                 id TEXT PRIMARY KEY,
                 userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -191,6 +218,55 @@ def seed_defaults(conn: sqlite3.Connection):
                 2,
                 1, # activeNowOverride enabled for instant interactive demo
                 'Parent Mandated Study Hours: 4:00 PM – 7:00 PM. 2x Stars and Streak Rewards active!',
+                now
+            )
+        )
+
+    # Seed 6 subjects for teen-1
+    cur.execute("SELECT COUNT(*) as count FROM study_subjects WHERE userId = 'teen-1'")
+    subjs_count = cur.fetchone()['count']
+    if subjs_count == 0:
+        default_subjects = [
+            ('subj-1', 'teen-1', 1, 'Mathematics', 'Practice algebraic equations, proofs, and geometry problem-solving', 'blue'),
+            ('subj-2', 'teen-1', 2, 'Science & Physics', 'Master formulas (F=ma, p=mv), lab principles, and energy conservation', 'emerald'),
+            ('subj-3', 'teen-1', 3, 'History & Social Studies', 'Understand causal timelines, primary sources, and democratic institutions', 'amber'),
+            ('subj-4', 'teen-1', 4, 'English & Literature', 'Analyze themes, character arcs, thesis formulation, and essay drafting', 'purple'),
+            ('subj-5', 'teen-1', 5, 'Biology & Life Sciences', 'Study cell structures, photosynthesis, genetics, and ecology systems', 'rose'),
+            ('subj-6', 'teen-1', 6, 'Computer Science', 'Code algorithms, understand data structures, and debug clean logic', 'cyan')
+        ]
+        for s_id, u_id, num, s_name, goal, color in default_subjects:
+            conn.execute(
+                "INSERT INTO study_subjects (id, userId, subjectNumber, name, targetGoal, color, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (s_id, u_id, num, s_name, goal, color, now, now)
+            )
+
+    # Seed initial running notebook entry if empty for teen-1
+    cur.execute("SELECT COUNT(*) as count FROM notebook_entries WHERE userId = 'teen-1'")
+    entries_count = cur.fetchone()['count']
+    if entries_count == 0:
+        initial_pointers = json.dumps([
+            "Linear momentum formula: p = m * v (units: kg·m/s)",
+            "Impulse theorem: J = F * Δt = Δp (change in momentum)",
+            "Conservation principle: Total momentum before collision = total momentum after collision if no net external forces act",
+            "Elastic vs Inelastic: Elastic collisions conserve both kinetic energy AND momentum; inelastic collisions conserve momentum only"
+        ])
+        conn.execute(
+            """INSERT INTO notebook_entries (
+                id, userId, subjectId, subjectNumber, subjectName, sessionTitle, keyPointers, sessionNotes, durationMinutes, duringStudyHours, starsEarned, createdAt, updatedAt
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                'note-1',
+                'teen-1',
+                'subj-2',
+                2,
+                'Science & Physics',
+                'Momentum, Impulse & Conservation Laws',
+                initial_pointers,
+                'Worked through 4 practice problems on colliding lab carts. Remember that velocity is a vector so direction (+/- sign) matters when adding momentum vectors.',
+                25,
+                1,
+                4,
+                now,
                 now
             )
         )

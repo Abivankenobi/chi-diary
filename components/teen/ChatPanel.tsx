@@ -34,7 +34,7 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
 
   useEffect(() => {
     if (diaryContext) {
-      setInputText(`I just wrote in my diary: "${diaryContext.slice(0, 140)}..." Can you help me reflect on this?`);
+      setInputText(diaryContext);
     }
   }, [diaryContext]);
 
@@ -146,7 +146,7 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
               Say hello to {character.name}!
             </p>
             <p className="text-xs text-stone-500 max-w-xs mt-1">
-              Share what’s on your mind today, ask for hints on a tricky concept, or reflect on your diary entry.
+              Ask for hints on a tricky concept, review your study notebook pointers, or explore practice problems together.
             </p>
             <div className="flex flex-wrap gap-2 justify-center mt-4">
               <button

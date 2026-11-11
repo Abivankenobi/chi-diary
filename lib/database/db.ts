@@ -14,9 +14,13 @@ let dbInstance: Database.Database | null = null;
 
 export function getDb(): Database.Database {
   if (!dbInstance) {
-    dbInstance = new Database(DB_PATH);
-    dbInstance.pragma('journal_mode = WAL');
-    dbInstance.pragma('foreign_keys = ON');
+    dbInstance = new Database(DB_PATH, { timeout: 5000 });
+    try {
+      dbInstance.pragma('journal_mode = WAL');
+    } catch {}
+    try {
+      dbInstance.pragma('foreign_keys = ON');
+    } catch {}
     initTables(dbInstance);
     seedDefaults(dbInstance);
   }

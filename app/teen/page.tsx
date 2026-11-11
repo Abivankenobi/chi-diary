@@ -3,15 +3,15 @@
 import React, { useState, useEffect } from 'react';
 import Header from '@/components/shared/Header';
 import CharacterSelector from '@/components/teen/CharacterSelector';
-import DiaryEditor from '@/components/teen/DiaryEditor';
+import RunningNotebook from '@/components/teen/RunningNotebook';
 import ChatPanel from '@/components/teen/ChatPanel';
 import StudyGamificationHUD from '@/components/teen/StudyGamificationHUD';
 import { BookOpen, MessageSquare, Sparkles, ShieldCheck } from 'lucide-react';
 
 export default function TeenPage() {
   const [characterId, setCharacterId] = useState<string>('moss');
-  const [activeTab, setActiveTab] = useState<'both' | 'diary' | 'chat'>('both');
-  const [diaryContextForChat, setDiaryContextForChat] = useState<string | undefined>(undefined);
+  const [activeTab, setActiveTab] = useState<'both' | 'notebook' | 'chat'>('both');
+  const [notebookContextForChat, setNotebookContextForChat] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     fetch('/api/character')
@@ -37,8 +37,8 @@ export default function TeenPage() {
     }
   };
 
-  const handleDiscussDiaryEntry = (content: string) => {
-    setDiaryContextForChat(content);
+  const handleDiscussNotebookEntry = (content: string) => {
+    setNotebookContextForChat(content);
     // On small screens, switch to chat view
     if (window.innerWidth < 1024) {
       setActiveTab('chat');
@@ -63,12 +63,12 @@ export default function TeenPage() {
         <div className="lg:hidden flex items-center justify-center mb-6">
           <div className="bg-white border border-stone-200 p-1 rounded-xl flex items-center">
             <button
-              onClick={() => setActiveTab('diary')}
+              onClick={() => setActiveTab('notebook')}
               className={`px-4 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 ${
-                activeTab === 'diary' ? 'bg-emerald-600 text-white' : 'text-stone-600'
+                activeTab === 'notebook' ? 'bg-emerald-600 text-white' : 'text-stone-600'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" /> Diary Journal
+              <BookOpen className="w-3.5 h-3.5" /> Study Notebook
             </button>
             <button
               onClick={() => setActiveTab('chat')}
@@ -81,19 +81,19 @@ export default function TeenPage() {
           </div>
         </div>
 
-        {/* Main Work Area: Side-by-side Diary & Chat */}
+        {/* Main Work Area: Side-by-side Running Notebook & Chat */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Diary Editor Column */}
+          {/* Running Notebook Column */}
           <div className={`lg:col-span-7 ${activeTab === 'chat' ? 'hidden lg:block' : 'block'}`}>
-            <DiaryEditor onDiscussEntry={handleDiscussDiaryEntry} />
+            <RunningNotebook onDiscussWithCompanion={handleDiscussNotebookEntry} />
           </div>
 
           {/* Chat Panel Column */}
-          <div className={`lg:col-span-5 ${activeTab === 'diary' ? 'hidden lg:block' : 'block'}`}>
+          <div className={`lg:col-span-5 ${activeTab === 'notebook' ? 'hidden lg:block' : 'block'}`}>
             <ChatPanel
               characterId={characterId}
-              diaryContext={diaryContextForChat}
-              onClearDiaryContext={() => setDiaryContextForChat(undefined)}
+              diaryContext={notebookContextForChat}
+              onClearDiaryContext={() => setNotebookContextForChat(undefined)}
             />
           </div>
         </div>
