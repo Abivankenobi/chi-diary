@@ -273,14 +273,14 @@ def seed_defaults(conn: sqlite3.Connection):
         conn.execute(
             """INSERT INTO users (id, role, displayName, email, passwordHash, avatar, familyCode, createdAt, updatedAt)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            ('parent-1', 'parent', 'Jordan', 'jordan@growwithme.local', default_pw_hash, '🛡️', 'GROW-742', now, now)
+            ('parent-1', 'parent', 'Jordan', 'jordan@learnquest.local', default_pw_hash, '🛡️', 'QUEST-742', now, now)
         )
     else:
         conn.execute(
             """UPDATE users SET 
-                email = COALESCE(email, 'jordan@growwithme.local'),
+                email = COALESCE(email, 'jordan@learnquest.local'),
                 passwordHash = COALESCE(passwordHash, ?),
-                familyCode = COALESCE(familyCode, 'GROW-742'),
+                familyCode = COALESCE(familyCode, 'QUEST-742'),
                 avatar = COALESCE(avatar, '🛡️'),
                 updatedAt = COALESCE(updatedAt, ?)
                WHERE id = 'parent-1'""",
@@ -292,15 +292,15 @@ def seed_defaults(conn: sqlite3.Connection):
         conn.execute(
             """INSERT INTO users (id, role, displayName, email, passwordHash, avatar, parentId, familyCode, gradeLevel, learningStyle, studyGoal, createdAt, updatedAt)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            ('teen-1', 'teen', 'Alex', 'alex@growwithme.local', default_pw_hash, '🌱', 'parent-1', 'GROW-742', 'Grade 9', 'Visual & Reflective', 'Master high school fundamentals', now, now)
+            ('teen-1', 'teen', 'Alex', 'alex@learnquest.local', default_pw_hash, '🌱', 'parent-1', 'QUEST-742', 'Grade 9', 'Visual & Reflective', 'Master high school fundamentals', now, now)
         )
     else:
         conn.execute(
             """UPDATE users SET 
-                email = COALESCE(email, 'alex@growwithme.local'),
+                email = COALESCE(email, 'alex@learnquest.local'),
                 passwordHash = COALESCE(passwordHash, ?),
                 parentId = COALESCE(parentId, 'parent-1'),
-                familyCode = COALESCE(familyCode, 'GROW-742'),
+                familyCode = COALESCE(familyCode, 'QUEST-742'),
                 avatar = COALESCE(avatar, '🌱'),
                 gradeLevel = COALESCE(gradeLevel, 'Grade 9'),
                 learningStyle = COALESCE(learningStyle, 'Visual & Reflective'),

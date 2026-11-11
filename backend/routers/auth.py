@@ -194,7 +194,7 @@ def signup_parent(req: ParentSignupRequest, response: Response):
         raise HTTPException(status_code=400, detail="An account with this email already exists.")
 
     parent_id = f"parent-{uuid.uuid4().hex[:8]}"
-    family_code = f"GROW-{secrets.token_hex(2).upper()}"
+    family_code = f"QUEST-{secrets.token_hex(2).upper()}"
     pw_hash = hash_password(req.password)
 
     with conn:

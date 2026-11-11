@@ -118,7 +118,7 @@ export default function TeenSignupPage() {
           <span className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform">
             <Sparkles className="w-5 h-5" />
           </span>
-          <span className="font-black text-xl text-stone-900 tracking-tight">GrowWithMe</span>
+          <span className="font-black text-xl text-stone-900 tracking-tight">LearnQuest</span>
         </Link>
         <h1 className="text-2xl sm:text-3xl font-black text-stone-900">Student Sign Up & Onboarding</h1>
         <p className="mt-1 text-sm text-stone-600">
@@ -277,7 +277,7 @@ export default function TeenSignupPage() {
                   type="text"
                   value={familyCode}
                   onChange={(e) => setFamilyCode(e.target.value)}
-                  placeholder="e.g. GROW-742 (leave blank if setting up independently)"
+                  placeholder="e.g. QUEST-742 (leave blank if setting up independently)"
                   className="block w-full px-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 uppercase tracking-wider"
                 />
                 <p className="mt-1 text-[11px] text-stone-500">

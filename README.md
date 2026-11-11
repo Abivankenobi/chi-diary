@@ -1,4 +1,4 @@
-# GrowWithMe: A Configurable, Game-Like AI Study Notebook for Teenagers
+# LearnQuest: A Configurable, Game-Like AI Study Notebook for Teenagers
 
 > **CHI Student Research Competition Prototype**  
 > **Primary Research Direction:** Parent-configurable AI boundaries, validated through automated adversarial testing, combined with a running study notebook and gamified study habits for adolescents.
@@ -7,7 +7,7 @@
 
 ## 1. Project Overview
 
-**GrowWithMe** is an interactive web application designed as an intelligent, game-like AI Study Notebook for teenagers. It brings together parent-defined subject curricula, empirical boundary policy validation, positive gamified focus habits, and a running notebook that retains main session pointers for seamless next-session revision.
+**LearnQuest** is an interactive web application designed as an intelligent, game-like AI Study Notebook for teenagers. It brings together parent-defined subject curricula, empirical boundary policy validation, positive gamified focus habits, and a running notebook that retains main session pointers for seamless next-session revision.
 
 The application investigates two core research questions:
 - **RQ1 — Policy Validation:** *Can automated adversarial red-teaming uncover policy violations that ordinary prompts miss?*

@@ -47,7 +47,7 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
     try {
-      const targetEmail = targetRole === 'teen' ? 'alex@growwithme.local' : 'jordan@growwithme.local';
+      const targetEmail = targetRole === 'teen' ? 'alex@learnquest.local' : 'jordan@learnquest.local';
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -78,7 +78,7 @@ export default function LoginPage() {
           <span className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
             <Sparkles className="w-6 h-6" />
           </span>
-          <span className="font-black text-2xl text-stone-900 tracking-tight">GrowWithMe</span>
+          <span className="font-black text-2xl text-stone-900 tracking-tight">LearnQuest</span>
         </Link>
         <h2 className="text-2xl font-extrabold text-stone-900">Welcome Back</h2>
         <p className="mt-1.5 text-sm text-stone-600">
@@ -136,7 +136,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={role === 'teen' ? 'alex or alex@growwithme.local' : 'parent@example.com'}
+                  placeholder={role === 'teen' ? 'alex or alex@learnquest.local' : 'parent@example.com'}
                   className="block w-full pl-10 pr-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900 text-sm placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                 />
               </div>

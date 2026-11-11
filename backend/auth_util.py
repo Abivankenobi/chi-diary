@@ -52,7 +52,7 @@ def get_current_user(request: Request) -> Dict[str, Any]:
         'id': 'teen-1',
         'role': 'teen',
         'displayName': 'Alex',
-        'email': 'alex@growwithme.local',
+        'email': 'alex@learnquest.local',
         'avatar': '🌱',
         'gradeLevel': 'Grade 9',
         'learningStyle': 'Visual & Reflective',

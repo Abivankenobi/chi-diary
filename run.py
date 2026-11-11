@@ -5,7 +5,7 @@ import os
 import signal
 
 print("=" * 60)
-print("  Starting GrowWithMe: AI Study Notebook & Policy Engine")
+print("  Starting LearnQuest: AI Study Notebook & Policy Engine")
 print("=" * 60)
 
 backend_proc = subprocess.Popen(
@@ -24,7 +24,7 @@ frontend_proc = subprocess.Popen(
 print("⚛️ [Frontend] Next.js starting on http://localhost:3000")
 
 def shutdown(sig, frame):
-    print("\n🛑 Shutting down GrowWithMe services...")
+    print("\n🛑 Shutting down LearnQuest services...")
     backend_proc.terminate()
     frontend_proc.terminate()
     sys.exit(0)

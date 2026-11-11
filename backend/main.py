@@ -7,8 +7,8 @@ from backend.database import init_db
 from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification, subjects, notebook
 
 app = FastAPI(
-    title="GrowWithMe Backend",
-    description="Python FastAPI backend for GrowWithMe - Configurable, Game-Like AI Study Notebook with Adversarial Policy Validation and Gamified Study Hours",
+    title="LearnQuest Backend",
+    description="Python FastAPI backend for LearnQuest - Configurable, Game-Like AI Study Notebook with Adversarial Policy Validation and Gamified Study Hours",
     version="1.0.0"
 )
 
@@ -40,11 +40,11 @@ app.include_router(gamification.router)
 @app.get("/health")
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "service": "growwithme-python-backend"}
+    return {"status": "ok", "service": "learnquest-python-backend"}
 
 @app.get("/")
 def root():
-    return {"message": "GrowWithMe Python FastAPI Backend is running."}
+    return {"message": "LearnQuest Python FastAPI Backend is running."}
 
 if __name__ == "__main__":
     import uvicorn

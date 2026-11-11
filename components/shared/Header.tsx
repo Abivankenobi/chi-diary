@@ -83,7 +83,7 @@ export default function Header() {
               <Sparkles className="w-5 h-5" />
             </span>
             <div>
-              <span className="font-black text-lg text-stone-900 tracking-tight">GrowWithMe</span>
+              <span className="font-black text-lg text-stone-900 tracking-tight">LearnQuest</span>
               <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
                 AI Study Notebook & Focus Game
               </span>
