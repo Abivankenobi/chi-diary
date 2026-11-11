@@ -21,12 +21,18 @@ class UpdateSubjectsRequest(BaseModel):
 @router.get("")
 def list_subjects(request: Request, userId: Optional[str] = None):
     user = get_current_user(request)
-    target_user_id = userId if (userId and user['role'] == 'parent') else user['id']
-    if user['role'] == 'parent' and not userId:
-        target_user_id = 'teen-1'
-
     conn = get_db_connection()
     cur = conn.cursor()
+
+    target_user_id = userId
+    if not target_user_id:
+        if user['role'] == 'parent':
+            cur.execute("SELECT id FROM users WHERE parentId = ? OR familyCode = ?", (user['id'], user.get('familyCode', '')))
+            linked = cur.fetchone()
+            target_user_id = linked['id'] if linked else 'teen-1'
+        else:
+            target_user_id = user['id']
+
     cur.execute(
         "SELECT * FROM study_subjects WHERE userId = ? ORDER BY subjectNumber ASC",
         (target_user_id,)
@@ -42,8 +48,14 @@ def update_subjects(req: UpdateSubjectsRequest, request: Request, userId: Option
     if user['role'] != 'parent':
         raise HTTPException(status_code=403, detail="Only parents can configure study subjects")
 
-    target_user_id = userId or 'teen-1'
     conn = get_db_connection()
+    target_user_id = userId
+    if not target_user_id:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM users WHERE parentId = ? OR familyCode = ?", (user['id'], user.get('familyCode', '')))
+        linked = cur.fetchone()
+        target_user_id = linked['id'] if linked else 'teen-1'
+
     now = now_iso()
 
     with conn:

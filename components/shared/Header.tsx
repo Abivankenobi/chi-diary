@@ -174,33 +174,56 @@ export default function Header() {
             </div>
           )}
 
-          {/* User Identity & Role Switcher */}
-          <div className="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200">
-            <button
-              onClick={() => switchRole('teen')}
-              disabled={isSwitching}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
-                isTeen
-                  ? 'bg-white text-emerald-700 shadow-sm border border-stone-200/60'
-                  : 'text-stone-600 hover:text-stone-900'
-              }`}
+          {/* User Profile & Role Switcher */}
+          <div className="flex items-center gap-2">
+            <Link
+              href={isTeen ? '/teen/profile' : '/parent/profile'}
+              title="View & Edit Profile"
+              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 shadow-sm transition-all group"
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Teen (Alex)
-            </button>
+              <span className="text-base group-hover:scale-110 transition-transform">
+                {(currentUser as any)?.avatar || (isTeen ? '🌱' : '🛡️')}
+              </span>
+              <span className="hidden sm:inline">
+                {currentUser?.displayName || (isTeen ? 'Alex' : 'Jordan')}
+              </span>
+            </Link>
 
-            <button
-              onClick={() => switchRole('parent')}
-              disabled={isSwitching}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
-                !isTeen
-                  ? 'bg-white text-amber-800 shadow-sm border border-stone-200/60'
-                  : 'text-stone-600 hover:text-stone-900'
-              }`}
+            <div className="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200">
+              <button
+                onClick={() => switchRole('teen')}
+                disabled={isSwitching}
+                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  isTeen
+                    ? 'bg-white text-emerald-700 shadow-sm border border-stone-200/60'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span className="hidden sm:inline">Teen</span>
+              </button>
+
+              <button
+                onClick={() => switchRole('parent')}
+                disabled={isSwitching}
+                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  !isTeen
+                    ? 'bg-white text-amber-800 shadow-sm border border-stone-200/60'
+                    : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                <span className="hidden sm:inline">Parent</span>
+              </button>
+            </div>
+
+            <Link
+              href="/auth/login"
+              title="Sign in with different profile or sign up"
+              className="text-xs font-bold text-stone-600 hover:text-stone-900 bg-stone-100/80 hover:bg-stone-200/70 border border-stone-200/80 px-2.5 py-1 rounded-xl transition-colors hidden md:inline-flex"
             >
-              <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-              Parent (Jordan)
-            </button>
+              Accounts
+            </Link>
           </div>
         </div>
       </div>

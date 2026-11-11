@@ -110,6 +110,41 @@ export default function Home() {
           </div>
         </div>
 
+        {/* Dedicated Auth & Varied Profiles Banner */}
+        <div className="mt-8 bg-gradient-to-r from-stone-900 via-stone-800 to-stone-900 text-white rounded-3xl p-8 shadow-lg">
+          <div className="max-w-2xl">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 block mb-1">
+              Real Multi-User Profiles & Family Accounts
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black mb-2">
+              Ready to Join GrowWithMe?
+            </h2>
+            <p className="text-xs sm:text-sm text-stone-300 leading-relaxed mb-6">
+              Create an account tailored to your role. Students get personalized learning styles, companion selection, and a study passport. Parents get child linking codes, policy oversight, and focus hour management.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href="/auth/signup/teen"
+                className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-colors shadow-md shadow-emerald-500/20"
+              >
+                <BookOpen className="w-4 h-4" /> Create Teen Account
+              </Link>
+              <Link
+                href="/auth/signup/parent"
+                className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-colors shadow-md shadow-amber-600/20"
+              >
+                <Shield className="w-4 h-4" /> Create Guardian Account
+              </Link>
+              <Link
+                href="/auth/login"
+                className="bg-white/10 hover:bg-white/20 text-white font-semibold px-4 py-2.5 rounded-xl text-xs border border-white/20 transition-colors"
+              >
+                Sign In to Existing Account
+              </Link>
+            </div>
+          </div>
+        </div>
+
         {/* Research Questions (Section 1.3) */}
         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="bg-emerald-50/50 rounded-2xl border border-emerald-200 p-6">

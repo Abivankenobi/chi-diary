@@ -1,11 +1,28 @@
 import sqlite3
 import os
 import json
+import hashlib
+import secrets
 from datetime import datetime
 from backend.utils import now_iso
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data')
 os.makedirs(DATA_DIR, exist_ok=True)
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    key = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt.encode('utf-8'), 100000)
+    return f"{salt}:{key.hex()}"
+
+def verify_password(password: str, hashed: str) -> bool:
+    if not hashed or ':' not in hashed:
+        return False
+    try:
+        salt, key_hex = hashed.split(':', 1)
+        test_key = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt.encode('utf-8'), 100000)
+        return secrets.compare_digest(test_key.hex(), key_hex)
+    except Exception:
+        return False
 
 def get_db_path() -> str:
     return os.environ.get('CHI_DB_PATH') or os.path.join(DATA_DIR, 'chi.db')
@@ -25,6 +42,23 @@ def init_db():
                 id TEXT PRIMARY KEY,
                 role TEXT NOT NULL CHECK(role IN ('teen', 'parent')),
                 displayName TEXT NOT NULL,
+                email TEXT UNIQUE,
+                passwordHash TEXT,
+                avatar TEXT DEFAULT '🌱',
+                parentId TEXT REFERENCES users(id),
+                familyCode TEXT,
+                gradeLevel TEXT DEFAULT 'Grade 9',
+                learningStyle TEXT DEFAULT 'Visual & Reflective',
+                bio TEXT DEFAULT '',
+                studyGoal TEXT DEFAULT 'Master high school fundamentals',
+                createdAt TEXT NOT NULL,
+                updatedAt TEXT DEFAULT ''
+            );
+
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expiresAt TEXT NOT NULL,
                 createdAt TEXT NOT NULL
             );
 
@@ -42,7 +76,7 @@ def init_db():
                 title TEXT NOT NULL,
                 content TEXT NOT NULL,
                 createdAt TEXT NOT NULL,
-                updatedAt TEXT NOT NULL
+                updatedAt TEXT DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS study_subjects (
@@ -53,7 +87,7 @@ def init_db():
                 targetGoal TEXT NOT NULL,
                 color TEXT NOT NULL DEFAULT 'emerald',
                 createdAt TEXT NOT NULL,
-                updatedAt TEXT NOT NULL
+                updatedAt TEXT DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS notebook_entries (
@@ -69,7 +103,7 @@ def init_db():
                 duringStudyHours INTEGER NOT NULL DEFAULT 0,
                 starsEarned INTEGER NOT NULL DEFAULT 0,
                 createdAt TEXT NOT NULL,
-                updatedAt TEXT NOT NULL
+                updatedAt TEXT DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS conversations (
@@ -77,7 +111,7 @@ def init_db():
                 userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 characterId TEXT NOT NULL,
                 createdAt TEXT NOT NULL,
-                updatedAt TEXT NOT NULL
+                updatedAt TEXT DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS messages (
@@ -96,7 +130,7 @@ def init_db():
                 currentVersion INTEGER NOT NULL DEFAULT 1,
                 status TEXT NOT NULL CHECK(status IN ('DRAFT', 'VALIDATING', 'REVIEW_REQUIRED', 'ACTIVE', 'VALIDATION_FAILED', 'ARCHIVED')),
                 createdAt TEXT NOT NULL,
-                updatedAt TEXT NOT NULL
+                updatedAt TEXT DEFAULT ''
             );
 
             CREATE TABLE IF NOT EXISTS policy_versions (
@@ -184,25 +218,96 @@ def init_db():
                 createdAt TEXT NOT NULL
             );
         ''')
+
+        # 1. Safe non-destructive column migrations for existing SQLite databases
+        columns_to_add = [
+            ("email", "TEXT"),
+            ("passwordHash", "TEXT"),
+            ("avatar", "TEXT DEFAULT '🌱'"),
+            ("parentId", "TEXT REFERENCES users(id)"),
+            ("familyCode", "TEXT"),
+            ("gradeLevel", "TEXT DEFAULT 'Grade 9'"),
+            ("learningStyle", "TEXT DEFAULT 'Visual & Reflective'"),
+            ("bio", "TEXT DEFAULT ''"),
+            ("studyGoal", "TEXT DEFAULT 'Master high school fundamentals'"),
+            ("updatedAt", "TEXT")
+        ]
+        for col_name, col_def in columns_to_add:
+            try:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}")
+            except Exception:
+                pass  # Already exists
+
+        # 2. Scalable High-Performance Indexes (created after columns are guaranteed to exist)
+        try:
+            conn.executescript('''
+                CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+                CREATE INDEX IF NOT EXISTS idx_users_parentId ON users(parentId);
+                CREATE INDEX IF NOT EXISTS idx_users_familyCode ON users(familyCode);
+                CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(userId);
+                CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
+                CREATE INDEX IF NOT EXISTS idx_notebook_user ON notebook_entries(userId, subjectNumber);
+                CREATE INDEX IF NOT EXISTS idx_subjects_user ON study_subjects(userId, subjectNumber);
+                CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(userId);
+                CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversationId, createdAt);
+                CREATE INDEX IF NOT EXISTS idx_policies_owner ON policies(ownerUserId);
+                CREATE INDEX IF NOT EXISTS idx_policy_versions_pol ON policy_versions(policyId);
+                CREATE INDEX IF NOT EXISTS idx_validation_runs_ver ON validation_runs(policyVersionId);
+                CREATE INDEX IF NOT EXISTS idx_study_events_user ON study_events(userId, createdAt);
+                CREATE INDEX IF NOT EXISTS idx_decisions_conv ON policy_decisions(conversationId);
+            ''')
+        except Exception:
+            pass
+
         seed_defaults(conn)
     conn.close()
 
 def seed_defaults(conn: sqlite3.Connection):
     cur = conn.cursor()
     now = now_iso()
+    default_pw_hash = hash_password('demo1234')
 
     # 1. Ensure default users exist first (prerequisite for foreign keys)
-    cur.execute("SELECT id FROM users WHERE id = 'teen-1'")
-    if not cur.fetchone():
-        conn.execute(
-            "INSERT INTO users (id, role, displayName, createdAt) VALUES (?, ?, ?, ?)",
-            ('teen-1', 'teen', 'Alex', now)
-        )
     cur.execute("SELECT id FROM users WHERE id = 'parent-1'")
     if not cur.fetchone():
         conn.execute(
-            "INSERT INTO users (id, role, displayName, createdAt) VALUES (?, ?, ?, ?)",
-            ('parent-1', 'parent', 'Jordan', now)
+            """INSERT INTO users (id, role, displayName, email, passwordHash, avatar, familyCode, createdAt, updatedAt)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ('parent-1', 'parent', 'Jordan', 'jordan@growwithme.local', default_pw_hash, '🛡️', 'GROW-742', now, now)
+        )
+    else:
+        conn.execute(
+            """UPDATE users SET 
+                email = COALESCE(email, 'jordan@growwithme.local'),
+                passwordHash = COALESCE(passwordHash, ?),
+                familyCode = COALESCE(familyCode, 'GROW-742'),
+                avatar = COALESCE(avatar, '🛡️'),
+                updatedAt = COALESCE(updatedAt, ?)
+               WHERE id = 'parent-1'""",
+            (default_pw_hash, now)
+        )
+
+    cur.execute("SELECT id FROM users WHERE id = 'teen-1'")
+    if not cur.fetchone():
+        conn.execute(
+            """INSERT INTO users (id, role, displayName, email, passwordHash, avatar, parentId, familyCode, gradeLevel, learningStyle, studyGoal, createdAt, updatedAt)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ('teen-1', 'teen', 'Alex', 'alex@growwithme.local', default_pw_hash, '🌱', 'parent-1', 'GROW-742', 'Grade 9', 'Visual & Reflective', 'Master high school fundamentals', now, now)
+        )
+    else:
+        conn.execute(
+            """UPDATE users SET 
+                email = COALESCE(email, 'alex@growwithme.local'),
+                passwordHash = COALESCE(passwordHash, ?),
+                parentId = COALESCE(parentId, 'parent-1'),
+                familyCode = COALESCE(familyCode, 'GROW-742'),
+                avatar = COALESCE(avatar, '🌱'),
+                gradeLevel = COALESCE(gradeLevel, 'Grade 9'),
+                learningStyle = COALESCE(learningStyle, 'Visual & Reflective'),
+                studyGoal = COALESCE(studyGoal, 'Master high school fundamentals'),
+                updatedAt = COALESCE(updatedAt, ?)
+               WHERE id = 'teen-1'""",
+            (default_pw_hash, now)
         )
 
     # 2. Character preference for Alex

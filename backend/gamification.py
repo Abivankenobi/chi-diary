@@ -22,8 +22,8 @@ def calculate_level(score: int) -> Tuple[int, str, int, int]:
 def ensure_user_exists(conn, user_id: str):
     now = now_iso()
     conn.execute(
-        "INSERT OR IGNORE INTO users (id, role, displayName, createdAt) VALUES (?, 'teen', 'Student', ?)",
-        (user_id, now)
+        "INSERT OR IGNORE INTO users (id, role, displayName, createdAt, updatedAt) VALUES (?, 'teen', 'Student', ?, ?)",
+        (user_id, now, now)
     )
 
 def get_study_schedule(user_id: str) -> Dict[str, Any]:
