@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Header from '@/components/shared/Header';
 import PolicyStatusBadge from '@/components/parent/PolicyStatusBadge';
+import StudyHoursManager from '@/components/parent/StudyHoursManager';
 import { Shield, Plus, Sparkles, CheckCircle, Clock, AlertTriangle, ArrowRight, Settings, ExternalLink, Play } from 'lucide-react';
 import { PolicyRecord } from '@/lib/policy/versioning';
 
@@ -188,6 +189,9 @@ export default function ParentDashboard() {
             )}
           </div>
         </div>
+
+        {/* Mandated Study Hours & Rewards Management */}
+        <StudyHoursManager />
 
         {/* Policy List Table */}
         <div className="bg-white rounded-3xl border border-stone-200/90 shadow-sm overflow-hidden">

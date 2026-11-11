@@ -5,6 +5,7 @@ import Header from '@/components/shared/Header';
 import CharacterSelector from '@/components/teen/CharacterSelector';
 import DiaryEditor from '@/components/teen/DiaryEditor';
 import ChatPanel from '@/components/teen/ChatPanel';
+import StudyGamificationHUD from '@/components/teen/StudyGamificationHUD';
 import { BookOpen, MessageSquare, Sparkles, ShieldCheck } from 'lucide-react';
 
 export default function TeenPage() {
@@ -54,6 +55,9 @@ export default function TeenPage() {
           selectedCharacterId={characterId}
           onSelectCharacter={handleSelectCharacter}
         />
+
+        {/* Gamified Study Hours & Streaks HUD */}
+        <StudyGamificationHUD />
 
         {/* View Switcher for responsive layouts */}
         <div className="lg:hidden flex items-center justify-center mb-6">

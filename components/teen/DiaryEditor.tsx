@@ -84,7 +84,10 @@ export default function DiaryEditor({ onDiscussEntry }: Props) {
         });
         const data = await res.json();
         if (data.success) {
-          setSaveStatus('Saved!');
+          setSaveStatus(data.reward ? `Saved! +${data.reward.starsEarned} ⭐ earned!` : 'Saved!');
+          if (data.reward) {
+            window.dispatchEvent(new CustomEvent('study-reward-earned', { detail: data.reward }));
+          }
           selectEntry(data.entry);
           loadEntries();
         }

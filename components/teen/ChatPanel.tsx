@@ -96,6 +96,9 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
           createdAt: new Date().toISOString(),
         };
 
+        if (data.reward) {
+          window.dispatchEvent(new CustomEvent('study-reward-earned', { detail: data.reward }));
+        }
         setMessages(prev => [...prev, botMsg]);
       } else {
         alert(data.error || 'Failed to send message');

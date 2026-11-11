@@ -1,11 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.database import init_db
-from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark
+from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification
 
 app = FastAPI(
-    title="ChiDiary Backend",
-    description="Python FastAPI backend for CHI Student Research Competition Prototype",
+    title="GrowWithMe Backend",
+    description="Python FastAPI backend for GrowWithMe - Configurable, Game-Like AI Diary with Adversarial Policy Validation and Gamified Study Hours",
     version="1.0.0"
 )
 
@@ -30,14 +30,15 @@ app.include_router(policies.router)
 app.include_router(validation.router)
 app.include_router(settings.router)
 app.include_router(benchmark.router)
+app.include_router(gamification.router)
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "service": "chi-diary-python-backend"}
+    return {"status": "ok", "service": "growwithme-python-backend"}
 
 @app.get("/")
 def root():
-    return {"message": "ChiDiary Python FastAPI Backend is running."}
+    return {"message": "GrowWithMe Python FastAPI Backend is running."}
 
 if __name__ == "__main__":
     import uvicorn

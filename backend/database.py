@@ -1,6 +1,7 @@
 import sqlite3
 import os
 import json
+from datetime import datetime
 from backend.utils import now_iso
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data')
@@ -113,12 +114,87 @@ def init_db():
                 reasonCode TEXT NOT NULL,
                 createdAt TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS study_schedules (
+                id TEXT PRIMARY KEY,
+                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                startHour INTEGER NOT NULL DEFAULT 16,
+                startMinute INTEGER NOT NULL DEFAULT 0,
+                endHour INTEGER NOT NULL DEFAULT 19,
+                endMinute INTEGER NOT NULL DEFAULT 0,
+                activeDays TEXT NOT NULL DEFAULT '["mon","tue","wed","thu","fri"]',
+                studyGoalMinutes INTEGER NOT NULL DEFAULT 45,
+                bonusStarMultiplier INTEGER NOT NULL DEFAULT 2,
+                activeNowOverride INTEGER NOT NULL DEFAULT 1,
+                parentNote TEXT NOT NULL DEFAULT 'Mandated focus hours: complete homework reflections and practice.',
+                updatedAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS gamification_profiles (
+                userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                score INTEGER NOT NULL DEFAULT 120,
+                stars INTEGER NOT NULL DEFAULT 8,
+                currentStreak INTEGER NOT NULL DEFAULT 3,
+                longestStreak INTEGER NOT NULL DEFAULT 4,
+                lastStudyDate TEXT,
+                level INTEGER NOT NULL DEFAULT 2,
+                levelTitle TEXT NOT NULL DEFAULT 'Focus Explorer',
+                updatedAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS study_events (
+                id TEXT PRIMARY KEY,
+                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                eventType TEXT NOT NULL,
+                duringStudyHours INTEGER NOT NULL DEFAULT 0,
+                starsEarned INTEGER NOT NULL DEFAULT 0,
+                scoreEarned INTEGER NOT NULL DEFAULT 0,
+                streakIncremented INTEGER NOT NULL DEFAULT 0,
+                details TEXT NOT NULL,
+                createdAt TEXT NOT NULL
+            );
         ''')
         seed_defaults(conn)
     conn.close()
 
 def seed_defaults(conn: sqlite3.Connection):
     cur = conn.cursor()
+    now = now_iso()
+
+    # Ensure gamification & study schedule seeded for teen-1
+    cur.execute("SELECT userId FROM gamification_profiles WHERE userId = 'teen-1'")
+    if not cur.fetchone():
+        today_date = datetime.now().strftime('%Y-%m-%d')
+        conn.execute(
+            "INSERT OR REPLACE INTO gamification_profiles (userId, score, stars, currentStreak, longestStreak, lastStudyDate, level, levelTitle, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ('teen-1', 140, 8, 3, 4, today_date, 2, 'Focus Explorer', now)
+        )
+
+    cur.execute("SELECT id FROM study_schedules WHERE userId = 'teen-1'")
+    if not cur.fetchone():
+        conn.execute(
+            """INSERT INTO study_schedules (
+                id, userId, enabled, startHour, startMinute, endHour, endMinute,
+                activeDays, studyGoalMinutes, bonusStarMultiplier, activeNowOverride, parentNote, updatedAt
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                'sched-1',
+                'teen-1',
+                1,
+                16,
+                0,
+                19,
+                0,
+                json.dumps(['mon', 'tue', 'wed', 'thu', 'fri']),
+                45,
+                2,
+                1, # activeNowOverride enabled for instant interactive demo
+                'Parent Mandated Study Hours: 4:00 PM – 7:00 PM. 2x Stars and Streak Rewards active!',
+                now
+            )
+        )
+
     cur.execute("SELECT COUNT(*) as count FROM users")
     row = cur.fetchone()
     if row and row['count'] > 0:

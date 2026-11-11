@@ -7,6 +7,7 @@ from datetime import datetime
 from backend.auth_util import get_current_user
 from backend.database import get_db_connection
 from backend.policy.enforcement import process_teen_message_with_enforcement
+from backend.gamification import record_study_activity
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -104,10 +105,20 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
 
     conn.close()
 
+    reward = None
+    if user.get('role') == 'teen':
+        reward = record_study_activity(
+            user_id=user['id'],
+            event_type="chat_reflection",
+            details=f"Companion discussion with {req.characterId or 'moss'}",
+            minutes_spent=10
+        )
+
     return {
         "success": True,
         "conversationId": conv_id,
         "userMessageId": user_msg_id,
         "botMessageId": bot_msg_id,
-        "enforcement": enforcement.model_dump()
+        "enforcement": enforcement.model_dump(),
+        "reward": reward
     }

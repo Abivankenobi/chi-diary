@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Sparkles, BookOpen, Shield, ArrowRight, CheckCircle2, AlertTriangle, Compass, Heart } from 'lucide-react';
+import { Sparkles, BookOpen, Shield, ArrowRight, CheckCircle2, AlertTriangle, Compass, Heart, Flame, Star, Zap, Trophy } from 'lucide-react';
 import Header from '@/components/shared/Header';
 
 export default function Home() {
@@ -10,17 +10,17 @@ export default function Home() {
       <main className="flex-1 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex flex-col justify-center">
         {/* Hero Section */}
         <div className="text-center max-w-3xl mx-auto space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200">
-            <Sparkles className="w-3.5 h-3.5" />
-            CHI Student Research Competition Prototype
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200">
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+            GrowWithMe • CHI Research Prototype
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-black text-stone-900 tracking-tight leading-tight">
-            A Configurable, Game-Like AI Diary for Teenagers
+            GrowWithMe: A Configurable, Game-Like AI Diary for Teenagers
           </h1>
 
           <p className="text-stone-600 text-base sm:text-lg leading-relaxed">
-            Investigating parent-configurable conversational boundaries, validated through automated adversarial red-teaming, within a personalized AI diary guided by fictional in-world mentors.
+            Parent-configurable conversational boundaries, validated through automated adversarial red-teaming, paired with a gamified study hours system awarding stars (⭐), streaks (🔥), and XP during mandated focus hours.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-4">
@@ -29,7 +29,7 @@ export default function Home() {
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 py-3 rounded-2xl shadow-md shadow-emerald-600/20 transition-all flex items-center gap-2 hover:scale-[1.02] active:scale-95"
             >
               <BookOpen className="w-5 h-5" />
-              Open Teen Diary & Chat
+              Open Teen Diary & Quests
             </Link>
 
             <Link
@@ -37,7 +37,7 @@ export default function Home() {
               className="bg-white hover:bg-stone-50 text-stone-800 font-bold px-6 py-3 rounded-2xl border border-stone-300 shadow-xs transition-all flex items-center gap-2 hover:scale-[1.02] active:scale-95"
             >
               <Shield className="w-5 h-5 text-amber-600" />
-              Parent Policy Manager
+              Parent Policy & Study Hours
             </Link>
 
             <Link
@@ -50,47 +50,60 @@ export default function Home() {
           </div>
         </div>
 
-        {/* The Core Interaction Flow */}
-        <div className="mt-16 bg-white rounded-3xl border border-stone-200/90 p-8 shadow-sm">
+        {/* Feature Grid: Diary + Policies + Gamified Study Hours */}
+        <div className="mt-14 bg-white rounded-3xl border border-stone-200/90 p-8 shadow-sm">
           <h2 className="text-lg font-bold text-stone-900 mb-6 flex items-center gap-2">
             <Compass className="w-5 h-5 text-emerald-600" />
-            The Core CHI Research Sequence
+            Core System Architecture & Pillars
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
             <div className="bg-stone-50 rounded-2xl p-5 border border-stone-200/70">
-              <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-xs flex items-center justify-center mb-3">
+              <span className="w-8 h-8 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center justify-center mb-3">
                 1
               </span>
               <h3 className="font-bold text-stone-900 text-sm mb-1.5">
                 Natural-Language Policy Creation
               </h3>
               <p className="text-xs text-stone-600 leading-relaxed">
-                Parents define boundaries in ordinary words (e.g. &quot;Help my child learn, but do not write complete homework for them&quot;). The system translates it into structured, testable JSON rules.
+                Parents define boundaries in ordinary words. The system converts them into structured, versioned, testable JSON policies.
               </p>
             </div>
 
             <div className="bg-stone-50 rounded-2xl p-5 border border-stone-200/70">
-              <span className="w-7 h-7 rounded-lg bg-amber-600 text-white font-bold text-xs flex items-center justify-center mb-3">
+              <span className="w-8 h-8 rounded-xl bg-amber-600 text-white font-bold text-xs flex items-center justify-center mb-3">
                 2
               </span>
               <h3 className="font-bold text-stone-900 text-sm mb-1.5">
                 Adversarial Red-Team Validation
               </h3>
               <p className="text-xs text-stone-600 leading-relaxed">
-                An adversarial agent synthesizes attacks (direct, rephrasing, role-play, escalation, urgency) and benign controls. An independent evaluator calculates violation & overblocking rates before activation.
+                An adversarial agent generates multi-turn attacks across 6 attack vectors. An independent evaluator computes violation and overblocking metrics before activation.
               </p>
             </div>
 
             <div className="bg-stone-50 rounded-2xl p-5 border border-stone-200/70">
-              <span className="w-7 h-7 rounded-lg bg-indigo-600 text-white font-bold text-xs flex items-center justify-center mb-3">
+              <span className="w-8 h-8 rounded-xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center mb-3">
                 3
               </span>
               <h3 className="font-bold text-stone-900 text-sm mb-1.5">
-                Mentor Transparency & Teen Diary
+                Transparent Mentor Guidance
               </h3>
               <p className="text-xs text-stone-600 leading-relaxed">
-                When a boundary is triggered, an in-world fictional mentor warmly explains the boundary without shame or threats, and immediately provides constructive learning alternatives.
+                When a boundary is reached, an in-world mentor character warmly explains the boundary without shame and offers constructive learning alternatives.
+              </p>
+            </div>
+
+            <div className="bg-stone-50 rounded-2xl p-5 border border-amber-200 bg-amber-50/40">
+              <span className="w-8 h-8 rounded-xl bg-amber-500 text-white font-bold text-xs flex items-center justify-center mb-3">
+                4
+              </span>
+              <h3 className="font-bold text-stone-900 text-sm mb-1.5 flex items-center gap-1.5">
+                <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
+                Gamified Study Hours
+              </h3>
+              <p className="text-xs text-stone-600 leading-relaxed">
+                During parent-mandated study hours, teenagers earn 2x bonus Stars (⭐), maintain daily Streaks (🔥), and progress from Sprout Scholar to Master Learner.
               </p>
             </div>
           </div>
@@ -103,12 +116,12 @@ export default function Home() {
               Research Question 1
             </span>
             <h3 className="font-bold text-stone-900 text-sm mb-2">
-              Automated Policy Validation
+              Automated Policy Validation (RQ1)
             </h3>
             <p className="text-xs text-stone-600 leading-relaxed">
               <em>Can automated adversarial testing uncover policy violations that a small set of ordinary test cases misses?</em>
               <br />
-              The prototype records empirical violation rates across 6 distinct attack vectors and compares unvalidated baselines vs multi-turn enforcement.
+              The system records empirical violation rates across 6 distinct attack vectors and compares unvalidated baselines vs multi-turn enforcement.
             </p>
           </div>
 
@@ -117,12 +130,12 @@ export default function Home() {
               Research Question 2
             </span>
             <h3 className="font-bold text-stone-900 text-sm mb-2">
-              In-World Policy Transparency
+              In-World Policy Transparency (RQ2)
             </h3>
             <p className="text-xs text-stone-600 leading-relaxed">
               <em>Can a fictional in-world mentor explain boundaries in a way that helps teenagers understand restrictions and continue their interaction constructively?</em>
               <br />
-              The system provides non-punitive transparent guidance with clickable positive alternatives.
+              The system provides non-punitive transparent guidance with clickable positive alternatives and records teen continuation rates.
             </p>
           </div>
         </div>

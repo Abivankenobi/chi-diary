@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime
 from backend.auth_util import get_current_user
 from backend.database import get_db_connection
+from backend.gamification import record_study_activity
 
 router = APIRouter(prefix="/api/diary", tags=["diary"])
 
@@ -54,7 +55,14 @@ def create_diary_entry(req: CreateDiaryRequest, request: Request):
     entry = dict(cur.fetchone())
     conn.close()
 
-    return {"success": True, "entry": entry}
+    reward = record_study_activity(
+        user_id=user['id'],
+        event_type="diary_reflection",
+        details=f"Wrote journal entry: '{title}'",
+        minutes_spent=15
+    )
+
+    return {"success": True, "entry": entry, "reward": reward}
 
 @router.patch("/{entry_id}")
 def update_diary_entry(entry_id: str, req: UpdateDiaryRequest, request: Request):

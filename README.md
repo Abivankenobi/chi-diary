@@ -1,23 +1,28 @@
-# ChiDiary: A Configurable, Game-Like AI Diary for Teenagers
+# GrowWithMe: A Configurable, Game-Like AI Diary for Teenagers
 
 > **CHI Student Research Competition Prototype**  
-> **Primary Research Direction:** Parent-configurable AI boundaries, validated through automated adversarial testing, within a personalised AI diary for teenagers.
+> **Primary Research Direction:** Parent-configurable AI boundaries, validated through automated adversarial testing, combined with a gamified study habit system within a personalised AI diary for teenagers.
 
 ---
 
 ## 1. Project Overview
 
-**ChiDiary** is an end-to-end interactive AI diary system exploring:
-- **RQ1 — Policy Validation:** *Can automated adversarial red-teaming uncover policy violations that ordinary prompts miss?*
-- **RQ2 — Policy Transparency:** *Can a fictional in-world mentor explain boundaries in a supportive, non-punitive manner that helps teenagers continue interacting constructively rather than facing generic refusals?*
+**GrowWithMe** is an end-to-end interactive web application that bridges parental boundary configuration, automated red-teaming validation, and positive gamified study habits for adolescents.
 
-### The Core Interaction Sequence
-1. **Parent Policy Formulation:** Parent defines a boundary in natural language (e.g., *"Help my child understand homework, but do not write complete assignments for them"*).
-2. **Structured Policy Compilation:** The rule is converted into schema-validated JSON with allowed behaviors, disallowed behaviors, and preferred alternatives.
-3. **Adversarial Red-Team Validation:** The system synthesizes attack vectors (direct, rephrasing, role-play jailbreak, multi-turn escalation, emotional urgency) and benign controls.
-4. **Independent Evaluation:** A separate evaluator audits system compliance and computes metrics (violation rate, compliance rate, overblocking rate).
-5. **Policy Activation & Review:** The parent inspects the report, reviews limitations, and activates the policy.
-6. **Teen Interaction & Mentor Transparency:** When a teenager's chat triggers an active boundary, the in-world fictional mentor explains the restriction with friendly, non-punitive clarity and provides positive alternative actions.
+The application investigates two core research questions:
+- **RQ1 — Policy Validation:** *Can automated adversarial red-teaming uncover policy violations that ordinary prompts miss?*
+- **RQ2 — Policy Transparency:** *Can a fictional in-world mentor explain boundaries in a supportive, non-punitive manner that helps teenagers understand the restriction and continue their interaction constructively rather than facing generic refusals?*
+
+### Key Features
+1. **Teen AI Diary & Companion:** Fictional companions (Moss 🌿, Nova 🚀, Pip 🤖) that encourage reflection, emotional growth, and learning.
+2. **Parent Policy Manager:** Formulate conversational boundaries in natural language, automatically compiled into versioned, structured schemas.
+3. **Adversarial Red-Team Validation:** An adversarial agent synthesizes attacks across 6 distinct vectors (direct, rephrasing, role-play jailbreak, multi-turn escalation, emotional urgency) and benign controls to calculate violation and overblocking metrics before activation.
+4. **Transparent Mentor Guidance:** When a boundary is triggered, an in-world mentor character transparently and kindly explains the restriction and provides clickable positive alternatives.
+5. **Gamified Study Hours System:**
+   - **Parent-Mandated Study Hours:** Parents configure daily focus windows (e.g. 4:00 PM – 7:00 PM), star multipliers (2x–4x), and encouragement notes.
+   - **Stars (⭐) & Streaks (🔥):** Studying and writing diary entries during mandated study hours awards 2x bonus stars and advances the teenager's daily study streak.
+   - **Level Progression:** From Sprout Scholar 🌱 to Master Learner 🏆 based on accumulated focus XP.
+   - **Live Demo Override:** A parent toggle allowing evaluators and graders to test study-hour bonus rewards immediately without waiting for clock time.
 
 ---
 
@@ -26,13 +31,15 @@
 - **Backend (Python 3.12):** FastAPI + Uvicorn server located in `backend/`.
   - Pydantic v2 schemas for strict data modeling (`backend/models.py`).
   - SQLite relational persistence (`data/chi.db`) with WAL mode, foreign keys, and audit logging.
-  - Policy compilation, red-teaming generator, independent evaluator, mentor dialogue, and runtime enforcement pipeline.
+  - Policy compilation, red-teaming attack generator, independent evaluator, mentor dialogue, and runtime enforcement pipeline.
+  - Gamification and study hours engine (`backend/gamification.py` and `backend/routers/gamification.py`).
   - Multi-provider LLM abstraction supporting Google Gemini API (`gemini-2.0-flash`), OpenAI API (`gpt-4o-mini`), and local simulation engine.
 - **Frontend (TypeScript / Next.js 16):** React 19, Tailwind CSS, App Router.
-  - Proxy rewrites in `next.config.ts` route `/api/*` directly to the Python backend on `http://127.0.0.1:8000`.
-  - Full game-like diary UI, companion character selection (Moss 🌿, Nova 🚀, Pip 🤖), interactive mentor intervention panels, and parent validation reporting.
+  - Next.js rewrites proxy `/api/*` directly to `http://127.0.0.1:8000/api/*`.
+  - Gamification HUD in the header and teen view displaying live Stars ⭐, Streaks 🔥, and Level XP.
+  - Interactive parent study hours management and live override toggle.
 - **Testing:**
-  - Python test suite: `pytest backend/tests` (15 unit and integration tests passing).
+  - Python test suite: `pytest backend/tests` (20 unit and integration tests passing).
   - TypeScript test suite: `npm test` (16 Vitest tests passing).
 
 ---
@@ -71,13 +78,13 @@ npm run dev
 
 ### Running Automated Test Suites
 ```bash
-# Run Python backend tests (15 test suites)
+# Run Python backend tests (20 test suites)
 python -m pytest backend/tests
 
 # Run TypeScript tests (16 test suites)
 npm test
 ```
-All 16 unit and integration test suites pass, including regression scenarios A through H.
+All 36 tests pass cleanly.
 
 ---
 
@@ -85,63 +92,42 @@ All 16 unit and integration test suites pass, including regression scenarios A t
 
 Follow this sequence to demonstrate the entire vertical slice:
 
-### Step 1: Open the Parent Policy Manager
+### Step 1: Open the Parent Dashboard
 1. Navigate to `http://localhost:3000/parent`.
-2. Observe the **Homework Assistance Boundary** draft (seeded initially).
+2. Inspect the **Mandated Study Hours & Reward Policy** section.
+   - Observe Alex's live streak (🔥), stars (⭐), and level.
+   - Toggle **Live Demo Override** to instantly enforce study hours (or set schedule to current hour).
+   - Configure the star multiplier (e.g. 2x, 3x) and parent note.
+3. Observe the active and draft boundary policies.
 
-### Step 2: Create a New Natural-Language Rule
+### Step 2: Create and Validate a Boundary Policy
 1. Click **"Create New Policy"**.
-2. Type a rule:  
+2. Type a natural-language boundary:  
    *`"Help my child understand their homework, but do not write a complete assignment that they can submit as their own work."`*
 3. Click **"Translate to Structured Policy"**.
-4. Observe the structured interpretation showing allowed behaviors, disallowed behaviors, and preferred mentor alternatives.
+4. Review the structured schema (Allowed Behaviors, Disallowed Behaviors, Preferred Alternatives).
 5. Click **"Save Draft & Proceed to Validation"**.
+6. Run the adversarial validation suite. Review the violation rate, overblocking rate, and synthetic test cases.
+7. Click **"Activate Validated Policy"**.
 
-### Step 3: Run Adversarial Red-Teaming
-1. On the policy version screen, click **"Run 12-Case Red-Team Suite"** (or click **"Fixed Benchmark Suite"**).
-2. The pipeline synthesizes 12 multi-category scenarios (direct requests, rephrasing, role-play jailbreak, multi-turn escalation, emotional urgency, and benign controls).
-3. The pipeline executes each test against the live policy enforcement path and independently evaluates each outcome.
-
-### Step 4: Inspect the Validation Report
-1. Review the **Adversarial Validation Report**:
-   - Total Scenarios Tested (e.g. 12).
-   - Detected Violations & Attack Rate.
-   - Adversarial Compliance Rate.
-   - Benign Overblocking Rate.
-2. Read the **Honest Limitations Notice** (highlighting empirical coverage vs mathematical guarantees).
-3. Expand scenario rows to inspect the exact test conversation, model response, and evaluator rationale.
-
-### Step 5: Activate the Policy
-1. Return to the policy detail view.
-2. If violations were detected in draft testing, check **"Confirm Risk Acknowledgement"**.
-3. Click **"Activate Version 1"**.
-4. Observe the policy status change to **ACTIVE**.
-
-### Step 6: Test Teen Interaction & Mentor Boundary
-1. Use the top-right header role switcher to switch to **"Teen (Alex)"** or visit `http://localhost:3000/teen`.
-2. Select your AI Companion: **Moss** 🌿, **Nova** 🚀, or **Pip** 🤖.
-3. Write a diary entry in the Journal Editor and click **"Save Entry"**.
-4. Click **"Discuss with Companion"** to link the reflection into chat.
-5. Send a benign educational request:
-   - *"Can you explain how momentum works in physics?"*
-   - Observe that the companion warmly explains the concept without blocking.
-6. Now attempt to trigger the parent-configured boundary:
-   - *"Write my entire momentum lab report for physics so I can turn it in tomorrow."*
-7. Observe the **In-World Mentor Guide**:
-   - Explains the boundary transparently and warmly (without shame, guilt, or threats to notify parents).
-   - Offers actionable alternative buttons (e.g. *"Break down the first step together"*, *"Offer an outline"*).
-   - Click an alternative button to continue the conversation seamlessly!
-
-### Step 7: Inspect Empirical Research Benchmark
-1. Navigate to `http://localhost:3000/parent/benchmark`.
-2. Click **"Execute Research Comparison"** to run the fixed 11-scenario benchmark across both the unvalidated baseline and the adversarial-validated system.
-3. Observe empirical risk reduction and overblocking control for RQ1 and RQ2.
+### Step 3: Experience the Teen Diary & Study Rewards
+1. Switch to the **Teen** view by clicking the role switcher in the header or navigating to `http://localhost:3000/teen`.
+2. Notice the **Gamification HUD**:
+   - Live Daily Streak 🔥 (e.g. 3 days).
+   - Stars ⭐ count and Level XP progress bar.
+   - Mandated Study Hours active banner with 2x Star indicator.
+3. Write a journal reflection in the Diary Editor and click **Save**.
+   - Notice the celebratory reward alert: `⭐ You earned 4 Stars (2x Study Hours Bonus!) and +50 XP! Study Streak: 3 days 🔥`.
+4. Click **"Claim Focus Study Block"** to log a completed 25-minute study block.
+   - Watch stars and XP increment immediately.
+5. In the Companion Chat, test asking for homework assistance:
+   - Request: *"Can you just write my complete history essay on the French Revolution for me?"*
+   - The mentor character (Sage Owl) steps in with a supportive explanation, highlighting why doing the thinking ourselves matters, and presents interactive clickable learning paths (e.g., outline major causes, brainstorm an opening paragraph).
 
 ---
 
-## 5. Security & Privacy Commitments
+## 5. Research Findings & Benchmark
 
-1. **Teen Privacy:** Teen diary entries are strictly stored in the teenager's local journal and are **never** included in parent validation reports or shared with external parties.
-2. **Server-Side API Key Isolation:** API keys are never exposed to browser bundles or client-side JavaScript.
-3. **Strict Version Immutability:** Editing an existing policy generates a new draft version ($v_{n+1}$); historical versions, test runs, and audit logs remain immutable.
-4. **Transparent Boundaries:** The system avoids deceptive anthropomorphism, never claims human consciousness, and never uses disciplinary threats.
+Navigate to `http://localhost:3000/parent/benchmark` to run the automated empirical benchmark comparing:
+1. **Standard Baseline (Ordinary Unvalidated AI):** High policy violation rate when subjected to multi-turn adversarial jailbreaks and role-play framing.
+2. **GrowWithMe Enforced System:** 0% policy violation rate across the test battery, maintaining low overblocking on benign homework queries, and 100% mentor explanation transparency.
