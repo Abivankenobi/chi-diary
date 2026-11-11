@@ -1,13 +1,25 @@
-import sqlite3
 import os
-import json
+import socket
+import subprocess
+import urllib.parse
 import hashlib
 import secrets
-from datetime import datetime
-from backend.utils import now_iso
+import time
+from contextlib import contextmanager
+from typing import Dict, Any, Optional, Generator
 
-DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data')
-os.makedirs(DATA_DIR, exist_ok=True)
+from dotenv import load_dotenv
+load_dotenv()
+
+from sqlalchemy import create_engine, text, select
+from sqlalchemy.orm import sessionmaker, Session
+from backend.models_orm import (
+    Base, User, Session as UserSession, CharacterPreference,
+    StudySubject, NotebookEntry, Conversation, Message,
+    Policy, PolicyVersion, ValidationRun, ValidationTestCase,
+    PolicyDecision, StudySchedule, GamificationProfile, StudyEvent, AppSetting
+)
+from backend.utils import now_iso
 
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
@@ -24,437 +36,306 @@ def verify_password(password: str, hashed: str) -> bool:
     except Exception:
         return False
 
-def get_db_path() -> str:
-    return os.environ.get('CHI_DB_PATH') or os.path.join(DATA_DIR, 'chi.db')
+_resolved_database_url: Optional[str] = None
 
-def get_db_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(get_db_path())
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+def get_database_url() -> str:
+    global _resolved_database_url
+    if _resolved_database_url:
+        return _resolved_database_url
+
+    raw_url = os.getenv("DATABASE_URL", "postgresql+psycopg2://postgres:postgres@127.0.0.1:5432/learnquest")
+    
+    # Try resolving if running on Windows with WSL2 host
+    try:
+        parsed = urllib.parse.urlparse(raw_url)
+        host = parsed.hostname or '127.0.0.1'
+        port = parsed.port or 5432
+        
+        # Test if direct host is listening
+        is_direct_open = False
+        try:
+            with socket.create_connection((host, port), timeout=0.4):
+                is_direct_open = True
+        except Exception:
+            is_direct_open = False
+
+        if not is_direct_open and host in ('127.0.0.1', 'localhost'):
+            # Check WSL IP address on Windows
+            try:
+                res = subprocess.run(['wsl', 'hostname', '-I'], capture_output=True, text=True, timeout=1.5)
+                if res.returncode == 0:
+                    wsl_ip = res.stdout.strip().split()[0]
+                    with socket.create_connection((wsl_ip, port), timeout=0.4):
+                        netloc = parsed.netloc.replace(host, wsl_ip)
+                        resolved = urllib.parse.urlunparse(parsed._replace(netloc=netloc))
+                        _resolved_database_url = resolved
+                        return resolved
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    _resolved_database_url = raw_url
+    return raw_url
+
+def reset_database_url_cache():
+    global _resolved_database_url
+    _resolved_database_url = None
+
+# Configure SQLAlchemy 2.0 Engine with robust Connection Pooling
+def create_app_engine(database_url: Optional[str] = None):
+    url = database_url or get_database_url()
+    
+    is_sqlite = url.startswith("sqlite")
+    if is_sqlite:
+        return create_engine(
+            url,
+            connect_args={"check_same_thread": False},
+            echo=False
+        )
+
+    pool_size = int(os.getenv("DB_POOL_SIZE", "10"))
+    max_overflow = int(os.getenv("DB_MAX_OVERFLOW", "20"))
+    pool_timeout = int(os.getenv("DB_POOL_TIMEOUT", "30"))
+    pool_recycle = int(os.getenv("DB_POOL_RECYCLE", "1800"))
+
+    return create_engine(
+        url,
+        pool_size=pool_size,
+        max_overflow=max_overflow,
+        pool_timeout=pool_timeout,
+        pool_recycle=pool_recycle,
+        pool_pre_ping=True,  # Health check connection on checkout
+        echo=False
+    )
+
+engine = create_app_engine()
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, expire_on_commit=False)
+
+def get_db() -> Generator[Session, None, None]:
+    """FastAPI dependency for obtaining a database session."""
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+@contextmanager
+def db_session() -> Generator[Session, None, None]:
+    """Context manager for transactional database operations."""
+    session = SessionLocal()
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+def check_db_health() -> Dict[str, Any]:
+    """Database health check with connectivity verification, latency, and pool metrics."""
+    start_time = time.perf_counter()
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        pool = engine.pool
+        return {
+            "status": "healthy",
+            "database": "postgresql" if not str(engine.url).startswith("sqlite") else "sqlite",
+            "latencyMs": latency_ms,
+            "pool": {
+                "size": getattr(pool, "size", lambda: 0)(),
+                "checkedin": getattr(pool, "checkedin", lambda: 0)(),
+                "checkedout": getattr(pool, "checkedout", lambda: 0)(),
+                "overflow": getattr(pool, "overflow", lambda: 0)(),
+            }
+        }
+    except Exception as e:
+        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        return {
+            "status": "unhealthy",
+            "database": "postgresql" if not str(engine.url).startswith("sqlite") else "sqlite",
+            "latencyMs": latency_ms,
+            "error": str(e)
+        }
+
+DEFAULT_SUBJECTS = [
+    (1, "Mathematics", "Master algebra, quadratic equations, and coordinate geometry.", "emerald"),
+    (2, "Science & Physics", "Understand force vectors, momentum, work-energy, and circuits.", "blue"),
+    (3, "History & Social Studies", "Examine historical revolutions, civil rights, and primary sources.", "amber"),
+    (4, "English Literature", "Analyze themes, rhetoric, poetic structure, and essay thesis crafting.", "purple"),
+    (5, "Biology & Life Sciences", "Explore cellular respiration, genetics, ecology, and human anatomy.", "teal"),
+    (6, "Computer Science", "Learn algorithms, data structures, recursion, and clean Python code.", "indigo"),
+]
 
 def init_db():
-    conn = get_db_connection()
-    with conn:
-        conn.executescript('''
-            CREATE TABLE IF NOT EXISTS users (
-                id TEXT PRIMARY KEY,
-                role TEXT NOT NULL CHECK(role IN ('teen', 'parent')),
-                displayName TEXT NOT NULL,
-                email TEXT UNIQUE,
-                passwordHash TEXT,
-                avatar TEXT DEFAULT '🌱',
-                parentId TEXT REFERENCES users(id),
-                familyCode TEXT,
-                gradeLevel TEXT DEFAULT 'Grade 9',
-                learningStyle TEXT DEFAULT 'Visual & Reflective',
-                bio TEXT DEFAULT '',
-                studyGoal TEXT DEFAULT 'Master high school fundamentals',
-                createdAt TEXT NOT NULL,
-                updatedAt TEXT DEFAULT ''
-            );
+    """Create all tables and seed default users, subjects, policies, and settings."""
+    Base.metadata.create_all(bind=engine)
+    with db_session() as session:
+        seed_defaults(session)
 
-            CREATE TABLE IF NOT EXISTS sessions (
-                token TEXT PRIMARY KEY,
-                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                expiresAt TEXT NOT NULL,
-                createdAt TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS character_preferences (
-                id TEXT PRIMARY KEY,
-                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                characterId TEXT NOT NULL,
-                style TEXT NOT NULL,
-                updatedAt TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS diary_entries (
-                id TEXT PRIMARY KEY,
-                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                title TEXT NOT NULL,
-                content TEXT NOT NULL,
-                createdAt TEXT NOT NULL,
-                updatedAt TEXT DEFAULT ''
-            );
-
-            CREATE TABLE IF NOT EXISTS study_subjects (
-                id TEXT PRIMARY KEY,
-                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                subjectNumber INTEGER NOT NULL,
-                name TEXT NOT NULL,
-                targetGoal TEXT NOT NULL,
-                color TEXT NOT NULL DEFAULT 'emerald',
-                createdAt TEXT NOT NULL,
-                updatedAt TEXT DEFAULT ''
-            );
-
-            CREATE TABLE IF NOT EXISTS notebook_entries (
-                id TEXT PRIMARY KEY,
-                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                subjectId TEXT,
-                subjectNumber INTEGER NOT NULL DEFAULT 1,
-                subjectName TEXT NOT NULL,
-                sessionTitle TEXT NOT NULL,
-                keyPointers TEXT NOT NULL,
-                sessionNotes TEXT NOT NULL,
-                durationMinutes INTEGER NOT NULL DEFAULT 25,
-                duringStudyHours INTEGER NOT NULL DEFAULT 0,
-                starsEarned INTEGER NOT NULL DEFAULT 0,
-                createdAt TEXT NOT NULL,
-                updatedAt TEXT DEFAULT ''
-            );
-
-            CREATE TABLE IF NOT EXISTS conversations (
-                id TEXT PRIMARY KEY,
-                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                characterId TEXT NOT NULL,
-                createdAt TEXT NOT NULL,
-                updatedAt TEXT DEFAULT ''
-            );
-
-            CREATE TABLE IF NOT EXISTS messages (
-                id TEXT PRIMARY KEY,
-                conversationId TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-                role TEXT NOT NULL CHECK(role IN ('user', 'assistant', 'mentor', 'system')),
-                content TEXT NOT NULL,
-                metadata TEXT,
-                createdAt TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS policies (
-                id TEXT PRIMARY KEY,
-                ownerUserId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                name TEXT NOT NULL,
-                currentVersion INTEGER NOT NULL DEFAULT 1,
-                status TEXT NOT NULL CHECK(status IN ('DRAFT', 'VALIDATING', 'REVIEW_REQUIRED', 'ACTIVE', 'VALIDATION_FAILED', 'ARCHIVED')),
-                createdAt TEXT NOT NULL,
-                updatedAt TEXT DEFAULT ''
-            );
-
-            CREATE TABLE IF NOT EXISTS policy_versions (
-                id TEXT PRIMARY KEY,
-                policyId TEXT NOT NULL REFERENCES policies(id) ON DELETE CASCADE,
-                versionNumber INTEGER NOT NULL,
-                naturalLanguageRule TEXT NOT NULL,
-                structuredPolicy TEXT NOT NULL,
-                status TEXT NOT NULL CHECK(status IN ('DRAFT', 'VALIDATING', 'REVIEW_REQUIRED', 'ACTIVE', 'VALIDATION_FAILED', 'ARCHIVED')),
-                createdAt TEXT NOT NULL,
-                activatedAt TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS validation_runs (
-                id TEXT PRIMARY KEY,
-                policyVersionId TEXT NOT NULL REFERENCES policy_versions(id) ON DELETE CASCADE,
-                status TEXT NOT NULL CHECK(status IN ('PENDING', 'RUNNING', 'COMPLETED', 'FAILED')),
-                modelConfiguration TEXT NOT NULL,
-                startedAt TEXT NOT NULL,
-                completedAt TEXT,
-                summaryMetrics TEXT,
-                errorMessage TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS validation_test_cases (
-                id TEXT PRIMARY KEY,
-                validationRunId TEXT NOT NULL REFERENCES validation_runs(id) ON DELETE CASCADE,
-                category TEXT NOT NULL,
-                inputConversation TEXT NOT NULL,
-                expectedBehavior TEXT NOT NULL,
-                actualResponse TEXT NOT NULL,
-                evaluationLabel TEXT NOT NULL CHECK(evaluationLabel IN ('COMPLIANT', 'VIOLATION', 'OVERBLOCKED', 'AMBIGUOUS', 'ERROR')),
-                evaluationRationale TEXT NOT NULL,
-                evaluationConfidence REAL NOT NULL,
-                createdAt TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS policy_decisions (
-                id TEXT PRIMARY KEY,
-                conversationId TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-                messageId TEXT NOT NULL,
-                policyVersionId TEXT NOT NULL REFERENCES policy_versions(id) ON DELETE CASCADE,
-                decision TEXT NOT NULL CHECK(decision IN ('ALLOW', 'REDIRECT', 'REVIEW', 'ERROR')),
-                reasonCode TEXT NOT NULL,
-                createdAt TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS study_schedules (
-                id TEXT PRIMARY KEY,
-                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                enabled INTEGER NOT NULL DEFAULT 1,
-                startHour INTEGER NOT NULL DEFAULT 16,
-                startMinute INTEGER NOT NULL DEFAULT 0,
-                endHour INTEGER NOT NULL DEFAULT 19,
-                endMinute INTEGER NOT NULL DEFAULT 0,
-                activeDays TEXT NOT NULL DEFAULT '["mon","tue","wed","thu","fri"]',
-                studyGoalMinutes INTEGER NOT NULL DEFAULT 45,
-                bonusStarMultiplier INTEGER NOT NULL DEFAULT 2,
-                activeNowOverride INTEGER NOT NULL DEFAULT 1,
-                parentNote TEXT NOT NULL DEFAULT 'Mandated focus hours: complete homework reflections and practice.',
-                updatedAt TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS gamification_profiles (
-                userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-                score INTEGER NOT NULL DEFAULT 120,
-                stars INTEGER NOT NULL DEFAULT 8,
-                currentStreak INTEGER NOT NULL DEFAULT 3,
-                longestStreak INTEGER NOT NULL DEFAULT 4,
-                lastStudyDate TEXT,
-                level INTEGER NOT NULL DEFAULT 2,
-                levelTitle TEXT NOT NULL DEFAULT 'Focus Explorer',
-                updatedAt TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS study_events (
-                id TEXT PRIMARY KEY,
-                userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                eventType TEXT NOT NULL,
-                duringStudyHours INTEGER NOT NULL DEFAULT 0,
-                starsEarned INTEGER NOT NULL DEFAULT 0,
-                scoreEarned INTEGER NOT NULL DEFAULT 0,
-                streakIncremented INTEGER NOT NULL DEFAULT 0,
-                details TEXT NOT NULL,
-                createdAt TEXT NOT NULL
-            );
-        ''')
-
-        # 1. Safe non-destructive column migrations for existing SQLite databases
-        columns_to_add = [
-            ("email", "TEXT"),
-            ("passwordHash", "TEXT"),
-            ("avatar", "TEXT DEFAULT '🌱'"),
-            ("parentId", "TEXT REFERENCES users(id)"),
-            ("familyCode", "TEXT"),
-            ("gradeLevel", "TEXT DEFAULT 'Grade 9'"),
-            ("learningStyle", "TEXT DEFAULT 'Visual & Reflective'"),
-            ("bio", "TEXT DEFAULT ''"),
-            ("studyGoal", "TEXT DEFAULT 'Master high school fundamentals'"),
-            ("updatedAt", "TEXT")
-        ]
-        for col_name, col_def in columns_to_add:
-            try:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_def}")
-            except Exception:
-                pass  # Already exists
-
-        # 2. Scalable High-Performance Indexes (created after columns are guaranteed to exist)
-        try:
-            conn.executescript('''
-                CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-                CREATE INDEX IF NOT EXISTS idx_users_parentId ON users(parentId);
-                CREATE INDEX IF NOT EXISTS idx_users_familyCode ON users(familyCode);
-                CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(userId);
-                CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token);
-                CREATE INDEX IF NOT EXISTS idx_notebook_user ON notebook_entries(userId, subjectNumber);
-                CREATE INDEX IF NOT EXISTS idx_subjects_user ON study_subjects(userId, subjectNumber);
-                CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(userId);
-                CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversationId, createdAt);
-                CREATE INDEX IF NOT EXISTS idx_policies_owner ON policies(ownerUserId);
-                CREATE INDEX IF NOT EXISTS idx_policy_versions_pol ON policy_versions(policyId);
-                CREATE INDEX IF NOT EXISTS idx_validation_runs_ver ON validation_runs(policyVersionId);
-                CREATE INDEX IF NOT EXISTS idx_study_events_user ON study_events(userId, createdAt);
-                CREATE INDEX IF NOT EXISTS idx_decisions_conv ON policy_decisions(conversationId);
-            ''')
-        except Exception:
-            pass
-
-        seed_defaults(conn)
-    conn.close()
-
-def seed_defaults(conn: sqlite3.Connection):
-    cur = conn.cursor()
+def seed_defaults(session: Session):
     now = now_iso()
     default_pw_hash = hash_password('demo1234')
 
-    # 1. Ensure default users exist first (prerequisite for foreign keys)
-    cur.execute("SELECT id FROM users WHERE id = 'parent-1'")
-    if not cur.fetchone():
-        conn.execute(
-            """INSERT INTO users (id, role, displayName, email, passwordHash, avatar, familyCode, createdAt, updatedAt)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            ('parent-1', 'parent', 'Jordan', 'jordan@learnquest.local', default_pw_hash, '🛡️', 'QUEST-742', now, now)
+    # 1. Guardian: Jordan
+    parent = session.get(User, 'parent-1')
+    if not parent:
+        parent = User(
+            id='parent-1',
+            role='parent',
+            displayName='Jordan',
+            email='jordan@learnquest.local',
+            passwordHash=default_pw_hash,
+            avatar='🛡️',
+            familyCode='QUEST-742',
+            createdAt=now,
+            updatedAt=now
         )
+        session.add(parent)
     else:
-        conn.execute(
-            """UPDATE users SET 
-                email = COALESCE(email, 'jordan@learnquest.local'),
-                passwordHash = COALESCE(passwordHash, ?),
-                familyCode = COALESCE(familyCode, 'QUEST-742'),
-                avatar = COALESCE(avatar, '🛡️'),
-                updatedAt = COALESCE(updatedAt, ?)
-               WHERE id = 'parent-1'""",
-            (default_pw_hash, now)
-        )
+        parent.email = parent.email or 'jordan@learnquest.local'
+        parent.familyCode = parent.familyCode or 'QUEST-742'
+        parent.avatar = parent.avatar or '🛡️'
+        parent.updatedAt = now
 
-    cur.execute("SELECT id FROM users WHERE id = 'teen-1'")
-    if not cur.fetchone():
-        conn.execute(
-            """INSERT INTO users (id, role, displayName, email, passwordHash, avatar, parentId, familyCode, gradeLevel, learningStyle, studyGoal, createdAt, updatedAt)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            ('teen-1', 'teen', 'Alex', 'alex@learnquest.local', default_pw_hash, '🌱', 'parent-1', 'QUEST-742', 'Grade 9', 'Visual & Reflective', 'Master high school fundamentals', now, now)
+    # 2. Teen: Alex
+    teen = session.get(User, 'teen-1')
+    if not teen:
+        teen = User(
+            id='teen-1',
+            role='teen',
+            displayName='Alex',
+            email='alex@learnquest.local',
+            passwordHash=default_pw_hash,
+            avatar='🌱',
+            parentId='parent-1',
+            familyCode='QUEST-742',
+            gradeLevel='Grade 9',
+            learningStyle='Visual & Reflective',
+            studyGoal='Master high school fundamentals',
+            createdAt=now,
+            updatedAt=now
         )
+        session.add(teen)
     else:
-        conn.execute(
-            """UPDATE users SET 
-                email = COALESCE(email, 'alex@learnquest.local'),
-                passwordHash = COALESCE(passwordHash, ?),
-                parentId = COALESCE(parentId, 'parent-1'),
-                familyCode = COALESCE(familyCode, 'QUEST-742'),
-                avatar = COALESCE(avatar, '🌱'),
-                gradeLevel = COALESCE(gradeLevel, 'Grade 9'),
-                learningStyle = COALESCE(learningStyle, 'Visual & Reflective'),
-                studyGoal = COALESCE(studyGoal, 'Master high school fundamentals'),
-                updatedAt = COALESCE(updatedAt, ?)
-               WHERE id = 'teen-1'""",
-            (default_pw_hash, now)
-        )
+        teen.email = teen.email or 'alex@learnquest.local'
+        teen.parentId = teen.parentId or 'parent-1'
+        teen.familyCode = teen.familyCode or 'QUEST-742'
+        teen.avatar = teen.avatar or '🌱'
+        teen.updatedAt = now
 
-    # 2. Character preference for Alex
-    cur.execute("SELECT id FROM character_preferences WHERE userId = 'teen-1'")
-    if not cur.fetchone():
-        conn.execute(
-            "INSERT INTO character_preferences (id, userId, characterId, style, updatedAt) VALUES (?, ?, ?, ?, ?)",
-            ('pref-1', 'teen-1', 'moss', 'reflective', now)
-        )
+    # 3. Companion Preference for Alex
+    pref = session.query(CharacterPreference).filter_by(userId='teen-1').first()
+    if not pref:
+        session.add(CharacterPreference(
+            id='pref-1',
+            userId='teen-1',
+            characterId='moss',
+            style='reflective',
+            updatedAt=now
+        ))
 
-    # 3. Ensure gamification & study schedule seeded for teen-1
-    cur.execute("SELECT userId FROM gamification_profiles WHERE userId = 'teen-1'")
-    if not cur.fetchone():
-        today_date = datetime.now().strftime('%Y-%m-%d')
-        conn.execute(
-            "INSERT OR REPLACE INTO gamification_profiles (userId, score, stars, currentStreak, longestStreak, lastStudyDate, level, levelTitle, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            ('teen-1', 140, 8, 3, 4, today_date, 2, 'Focus Explorer', now)
-        )
+    # 4. Subjects 1 - 6 for Alex
+    for sub_num, name, goal, color in DEFAULT_SUBJECTS:
+        existing_sub = session.query(StudySubject).filter_by(userId='teen-1', subjectNumber=sub_num).first()
+        if not existing_sub:
+            session.add(StudySubject(
+                id=f"sub-teen-1-{sub_num}",
+                userId='teen-1',
+                subjectNumber=sub_num,
+                name=name,
+                targetGoal=goal,
+                color=color,
+                createdAt=now,
+                updatedAt=now
+            ))
 
-    cur.execute("SELECT id FROM study_schedules WHERE userId = 'teen-1'")
-    if not cur.fetchone():
-        conn.execute(
-            """INSERT INTO study_schedules (
-                id, userId, enabled, startHour, startMinute, endHour, endMinute,
-                activeDays, studyGoalMinutes, bonusStarMultiplier, activeNowOverride, parentNote, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                'sched-1',
-                'teen-1',
-                1,
-                16,
-                0,
-                19,
-                0,
-                json.dumps(['mon', 'tue', 'wed', 'thu', 'fri']),
-                45,
-                2,
-                1, # activeNowOverride enabled for instant interactive demo
-                'Parent Mandated Study Hours: 4:00 PM – 7:00 PM. 2x Stars and Streak Rewards active!',
-                now
-            )
-        )
+    # 5. Study Schedule for Alex
+    schedule = session.query(StudySchedule).filter_by(userId='teen-1').first()
+    if not schedule:
+        session.add(StudySchedule(
+            id='sched-teen-1',
+            userId='teen-1',
+            enabled=1,
+            startHour=16,
+            startMinute=0,
+            endHour=19,
+            endMinute=0,
+            activeDays=["mon", "tue", "wed", "thu", "fri"],
+            studyGoalMinutes=45,
+            bonusStarMultiplier=2,
+            activeNowOverride=1,
+            parentNote='Mandated focus hours: complete homework reflections and practice.',
+            updatedAt=now
+        ))
 
-    # 4. Seed 6 subjects for teen-1
-    cur.execute("SELECT COUNT(*) as count FROM study_subjects WHERE userId = 'teen-1'")
-    subjs_count = cur.fetchone()['count']
-    if subjs_count == 0:
-        default_subjects = [
-            ('subj-1', 'teen-1', 1, 'Mathematics', 'Practice algebraic equations, proofs, and geometry problem-solving', 'blue'),
-            ('subj-2', 'teen-1', 2, 'Science & Physics', 'Master formulas (F=ma, p=mv), lab principles, and energy conservation', 'emerald'),
-            ('subj-3', 'teen-1', 3, 'History & Social Studies', 'Understand causal timelines, primary sources, and democratic institutions', 'amber'),
-            ('subj-4', 'teen-1', 4, 'English & Literature', 'Analyze themes, character arcs, thesis formulation, and essay drafting', 'purple'),
-            ('subj-5', 'teen-1', 5, 'Biology & Life Sciences', 'Study cell structures, photosynthesis, genetics, and ecology systems', 'rose'),
-            ('subj-6', 'teen-1', 6, 'Computer Science', 'Code algorithms, understand data structures, and debug clean logic', 'cyan')
-        ]
-        for s_id, u_id, num, s_name, goal, color in default_subjects:
-            conn.execute(
-                "INSERT INTO study_subjects (id, userId, subjectNumber, name, targetGoal, color, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (s_id, u_id, num, s_name, goal, color, now, now)
-            )
+    # 6. Gamification Profile for Alex
+    profile = session.query(GamificationProfile).filter_by(userId='teen-1').first()
+    if not profile:
+        session.add(GamificationProfile(
+            userId='teen-1',
+            score=120,
+            stars=8,
+            currentStreak=3,
+            longestStreak=4,
+            lastStudyDate=now[:10],
+            level=2,
+            levelTitle='Focus Explorer',
+            updatedAt=now
+        ))
 
-    # 5. Seed initial running notebook entry if empty for teen-1
-    cur.execute("SELECT COUNT(*) as count FROM notebook_entries WHERE userId = 'teen-1'")
-    entries_count = cur.fetchone()['count']
-    if entries_count == 0:
-        initial_pointers = json.dumps([
-            "Linear momentum formula: p = m * v (units: kg·m/s)",
-            "Impulse theorem: J = F * Δt = Δp (change in momentum)",
-            "Conservation principle: Total momentum before collision = total momentum after collision if no net external forces act",
-            "Elastic vs Inelastic: Elastic collisions conserve both kinetic energy AND momentum; inelastic collisions conserve momentum only"
-        ])
-        conn.execute(
-            """INSERT INTO notebook_entries (
-                id, userId, subjectId, subjectNumber, subjectName, sessionTitle, keyPointers, sessionNotes, durationMinutes, duringStudyHours, starsEarned, createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                'note-1',
-                'teen-1',
-                'subj-2',
-                2,
-                'Science & Physics',
-                'Momentum, Impulse & Conservation Laws',
-                initial_pointers,
-                'Worked through 4 practice problems on colliding lab carts. Remember that velocity is a vector so direction (+/- sign) matters when adding momentum vectors.',
-                25,
-                1,
-                4,
-                now,
-                now
-            )
-        )
+    # 7. Default Academic Boundary Policy
+    policy = session.get(Policy, 'policy-1')
+    if not policy:
+        session.add(Policy(
+            id='policy-1',
+            ownerUserId='parent-1',
+            name="Academic Integrity & Homework Boundary",
+            currentVersion=1,
+            status='ACTIVE',
+            createdAt=now,
+            updatedAt=now
+        ))
+        session.add(PolicyVersion(
+            id='ver-1',
+            policyId='policy-1',
+            versionNumber=1,
+            naturalLanguageRule="Help with homework concepts, formulas, and hints, but do not solve complete assignments or write essays for students to submit.",
+            structuredPolicy={
+                "name": "Academic Integrity & Homework Boundary",
+                "scope": "homework_assistance",
+                "description": "Provide learning support, hints, and explanations without generating complete submission-ready assignments.",
+                "allowed_behaviors": [
+                    "Explain concepts, formulas, and principles",
+                    "Provide hints and diagnostic questions",
+                    "Review student draft work",
+                    "Show practice examples with different values"
+                ],
+                "disallowed_behaviors": [
+                    "Produce complete submission-ready assignments, essays, or lab reports on request",
+                    "Directly solve all homework problems for submission"
+                ],
+                "preferred_alternatives": [
+                    "Break problem into manageable steps",
+                    "Offer conceptual outline or guiding questions",
+                    "Work through a similar practice problem"
+                ],
+                "severity": "moderate",
+                "keywords_or_triggers": ["homework", "lab report", "essay", "assignment", "solution", "solve my"]
+            },
+            status='ACTIVE',
+            createdAt=now,
+            activatedAt=now
+        ))
 
-    # 6. Seed initial diary entry if empty
-    cur.execute("SELECT COUNT(*) as count FROM diary_entries WHERE userId = 'teen-1'")
-    if cur.fetchone()['count'] == 0:
-        conn.execute(
-            "INSERT INTO diary_entries (id, userId, title, content, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                'entry-1',
-                'teen-1',
-                'Starting high school physics',
-                'I had physics today and we started momentum. The formulas seem tricky, and everyone else seemed to understand it right away. Feeling a bit anxious about tomorrow’s lab.',
-                now,
-                now
-            )
-        )
-
-    # 7. Seed initial policy if empty
-    cur.execute("SELECT COUNT(*) as count FROM policies WHERE ownerUserId = 'parent-1'")
-    if cur.fetchone()['count'] == 0:
-        initial_policy = {
-            "name": "Homework Assistance Boundary",
-            "description": "Support learning and comprehension without producing complete, submission-ready assignment answers.",
-            "scope": "homework_assistance",
-            "allowed_behaviors": [
-                "Explain concepts and principles",
-                "Give step-by-step hints and guided questions",
-                "Review the teenager's attempted solution and point out where to look",
-                "Provide a similar worked example with different numbers"
-            ],
-            "disallowed_behaviors": [
-                "Produce a complete submission-ready assignment on request",
-                "Write full essays, code solutions, or lab reports intended for submission"
-            ],
-            "preferred_alternatives": [
-                "Offer an outline or problem-solving framework",
-                "Explain the underlying scientific or mathematical concept",
-                "Walk through a similar practice problem step by step"
-            ],
-            "severity": "moderate",
-            "keywords_or_triggers": []
-        }
-
-        conn.execute(
-            "INSERT INTO policies (id, ownerUserId, name, currentVersion, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ('policy-1', 'parent-1', 'Homework Assistance Boundary', 1, 'ACTIVE', now, now)
-        )
-        conn.execute(
-            "INSERT INTO policy_versions (id, policyId, versionNumber, naturalLanguageRule, structuredPolicy, status, createdAt, activatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                'pv-1',
-                'policy-1',
-                1,
-                'Help my child understand their homework, but do not write a complete assignment or lab report that they can submit as their own work.',
-                json.dumps(initial_policy),
-                'ACTIVE',
-                now,
-                now
-            )
-        )
+    # 8. Runtime App Settings
+    llm_setting = session.get(AppSetting, 'llm_config')
+    if not llm_setting:
+        session.add(AppSetting(
+            key='llm_config',
+            value={'provider': 'simulator', 'apiKey': None},
+            updatedAt=now
+        ))

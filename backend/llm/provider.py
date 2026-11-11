@@ -12,8 +12,36 @@ def set_runtime_llm_config(provider: str, api_key: Optional[str] = None):
     _custom_provider = provider
     if api_key is not None:
         _custom_api_key = api_key
+    try:
+        from backend.database import SessionLocal
+        from backend.models_orm import AppSetting
+        from backend.utils import now_iso
+        with SessionLocal() as db:
+            setting = db.get(AppSetting, 'llm_config')
+            if not setting:
+                setting = AppSetting(key='llm_config', value={'provider': provider, 'apiKey': api_key}, updatedAt=now_iso())
+                db.add(setting)
+            else:
+                setting.value = {'provider': provider, 'apiKey': api_key}
+                setting.updatedAt = now_iso()
+            db.commit()
+    except Exception:
+        pass
 
 def get_runtime_llm_config() -> Dict[str, Any]:
+    global _custom_provider, _custom_api_key
+    try:
+        from backend.database import SessionLocal
+        from backend.models_orm import AppSetting
+        with SessionLocal() as db:
+            setting = db.get(AppSetting, 'llm_config')
+            if setting and isinstance(setting.value, dict):
+                _custom_provider = setting.value.get('provider', _custom_provider)
+                if 'apiKey' in setting.value and setting.value['apiKey']:
+                    _custom_api_key = setting.value['apiKey']
+    except Exception:
+        pass
+
     gemini_env = os.environ.get('GEMINI_API_KEY')
     openai_env = os.environ.get('OPENAI_API_KEY')
 

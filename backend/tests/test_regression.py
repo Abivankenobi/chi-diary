@@ -2,7 +2,8 @@ import pytest
 import uuid
 import json
 from backend.utils import now_iso
-from backend.database import init_db, get_db_connection
+from backend.database import init_db, SessionLocal
+from backend.models_orm import ValidationRun
 from backend.models import StructuredPolicy
 from backend.llm.compiler import compile_natural_language_policy
 from backend.policy.enforcement import check_policy_violation, process_teen_message_with_enforcement
@@ -56,14 +57,19 @@ def test_scenario_e_stale_validation_report(homework_policy):
     v1_id = created['version']['id']
 
     # Mock completed validation run for v1
-    conn = get_db_connection()
     now = now_iso()
-    with conn:
-        conn.execute(
-            "INSERT INTO validation_runs (id, policyVersionId, status, modelConfiguration, startedAt, completedAt, summaryMetrics) VALUES (?, ?, 'COMPLETED', '{}', ?, ?, '{\"detected_violations\":0}')",
-            (f"run-{uuid.uuid4()}", v1_id, now, now)
+    with SessionLocal() as db:
+        vrun = ValidationRun(
+            id=f"run-{uuid.uuid4()}",
+            policyVersionId=v1_id,
+            status='COMPLETED',
+            modelConfiguration='{}',
+            startedAt=now,
+            completedAt=now,
+            summaryMetrics={"detected_violations": 0}
         )
-    conn.close()
+        db.add(vrun)
+        db.commit()
 
     # v1 can now be activated
     act_res = activate_policy_version(policy_id, v1_id, 'parent-1')

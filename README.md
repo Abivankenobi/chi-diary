@@ -2,6 +2,7 @@
 
 > **CHI Student Research Competition Prototype**  
 > **Primary Research Direction:** Parent-configurable AI boundaries, validated through automated adversarial testing, combined with a running study notebook and gamified study habits for adolescents.
+> **Storage Architecture:** Enterprise persistent PostgreSQL storage managed via SQLAlchemy 2.0 and Alembic migrations.
 
 ---
 
@@ -34,50 +35,172 @@ The application investigates two core research questions:
 
 ---
 
-## 2. Technology Stack & Architecture
+## 2. Technology Stack & Database Architecture
 
+- **Primary Persistent Database:** PostgreSQL (v16 / v17)
+  - Managed via **SQLAlchemy 2.0** ORM declarative models (`backend/models_orm.py`).
+  - Production connection pooling (`pool_size=10`, `max_overflow=20`, `pool_pre_ping=True`, `pool_recycle=1800`).
+  - Database schema versioning and transactional migrations via **Alembic** (`backend/alembic/`).
+  - Docker Compose service with persistent named volume (`learnquest_pgdata`).
+  - Persistent application runtime configuration (`app_settings` table for LLM provider and credentials).
 - **Backend (Python 3.12):** FastAPI + Uvicorn located in `backend/`.
-  - Pydantic v2 schemas for strict data modeling (`backend/models.py`).
-  - SQLite relational persistence (`data/chi.db`) with WAL mode, foreign keys, and audit logging.
+  - Pydantic v2 schemas for strict request/response data contracts (`backend/models.py`).
+  - Health check endpoints: `/health` and `/health/db` (returns connection state, pool size, and latency).
   - Policy compilation, red-teaming attack generator, independent evaluator, mentor dialogue, and runtime enforcement pipeline.
-  - Subject and Running Notebook engine (`backend/routers/subjects.py` and `backend/routers/notebook.py`).
-  - Gamification and study hours engine (`backend/gamification.py` and `backend/routers/gamification.py`).
   - Multi-provider LLM abstraction supporting Google Gemini API (`gemini-2.5-flash`), OpenAI API (`gpt-4o-mini`), and local simulation engine.
 - **Frontend (TypeScript / Next.js 16):** React 19, Tailwind CSS, App Router.
   - Next.js rewrites proxy `/api/*` directly to `http://127.0.0.1:8000/api/*`.
   - Running Notebook editor with Subjects 1–6 selector, Quick Revision drawer, AI Pointer Extractor, and session archive.
-  - Parent Subject Manager (`components/parent/SubjectManager.tsx`) and Study Hours Manager (`components/parent/StudyHoursManager.tsx`).
 - **Testing:**
-  - Python test suite: `pytest backend/tests` (24 unit and integration tests passing).
+  - Python test suite: `pytest backend/tests` (32 unit, integration, and PostgreSQL persistence tests passing).
   - TypeScript test suite: `npm test` (16 Vitest tests passing).
 
 ---
 
-## 3. Getting Started
+## 3. PostgreSQL Setup & Infrastructure
+
+### Option A: Docker Compose (Recommended)
+Launch PostgreSQL with persistent storage:
+
+```bash
+# Start PostgreSQL in background
+docker compose up -d
+
+# Check service logs and health
+docker compose ps
+docker compose logs -f postgres
+
+# Stop PostgreSQL
+docker compose down
+```
+
+Data is safely persisted in the named Docker volume `learnquest_pgdata`.
+
+### Option B: Local or Cloud PostgreSQL
+Set your `DATABASE_URL` in `.env`:
+```env
+DATABASE_URL=postgresql+psycopg2://postgres:postgres@127.0.0.1:5432/learnquest
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=learnquest
+POSTGRES_PORT=5432
+```
+
+---
+
+## 4. Database Migrations (Alembic)
+
+LearnQuest uses Alembic to manage database schema evolutions.
+
+```bash
+# Apply all pending migrations to PostgreSQL
+python -m alembic upgrade head
+
+# Inspect current database revision
+python -m alembic current
+
+# Generate a new migration after editing backend/models_orm.py
+python -m alembic revision --autogenerate -m "describe_changes"
+```
+
+---
+
+## 5. Database Administration & Developer CLI
+
+LearnQuest provides a secure command-line administration tool: [`scripts/db_admin.py`](file:///c:/Users/Abhinav/Desktop/chi/scripts/db_admin.py).
+
+### 1. Database Inspection
+Display live connectivity, engine dialect, pool stats, record counts, and active users:
+```bash
+python scripts/db_admin.py inspect
+```
+
+### 2. Direct psql Connection
+Connect via terminal:
+```bash
+psql -h 127.0.0.1 -p 5432 -U postgres -d learnquest
+```
+
+### 3. DBeaver Connection Guide
+- **Connection Type:** PostgreSQL
+- **Host:** `127.0.0.1` (or `localhost`)
+- **Port:** `5432`
+- **Database:** `learnquest`
+- **Username:** `postgres`
+- **Password:** `postgres`
+
+### 4. Inspection SQL Queries
+```sql
+-- View all registered users and roles
+SELECT id, role, "displayName", email, "familyCode", "createdAt" FROM users;
+
+-- View recent conversations and messages
+SELECT c.id as conversation_id, c."userId", m.role, m.content, m."createdAt"
+FROM conversations c
+JOIN messages m ON c.id = m."conversationId"
+ORDER BY m."createdAt" DESC LIMIT 20;
+
+-- View parent policies and active versions
+SELECT p.id, p.name, p.status, pv."versionNumber", pv."naturalLanguageRule"
+FROM policies p
+JOIN policy_versions pv ON p.id = pv."policyId"
+WHERE pv.status = 'ACTIVE';
+```
+
+### 5. Clear Interaction History (Safe)
+Purge all chat messages, conversations, and decisions without touching user accounts, credentials, or policies:
+```bash
+# Interactive prompt (requires typing 'CLEAR')
+python scripts/db_admin.py clear-interactions
+
+# Non-interactive / scripted
+python scripts/db_admin.py clear-interactions --confirm
+```
+
+### 6. Development Database Reset (Destructive)
+Completely wipe and rebuild development tables and re-seed defaults:
+```bash
+# Interactive prompt (requires typing 'RESET-DEV-DB')
+python scripts/db_admin.py reset
+
+# Non-interactive / scripted
+python scripts/db_admin.py reset --confirm
+```
+
+### 7. Backup and Restore
+```bash
+# Create a timestamped JSON snapshot backup
+python scripts/db_admin.py backup --file data/backup.json
+
+# Restore from backup snapshot
+python scripts/db_admin.py restore data/backup.json --confirm
+```
+
+---
+
+## 6. Getting Started & Development
 
 ### Prerequisites
 - Python 3.10+ (tested on Python 3.12)
 - Node.js 20+ (tested on Node.js v22.16)
-- npm
+- PostgreSQL (Docker Compose or native)
 
 ### Installation
 ```bash
-# Clone or navigate to the repository
-cd chi
-
-# Install frontend dependencies
+# 1. Install frontend dependencies
 npm install
 
-# Install Python backend dependencies
+# 2. Install backend Python dependencies
 pip install -r backend/requirements.txt
+
+# 3. Configure environment
+cp .env.example .env
 ```
 
-### Running the System
-Start both the Python backend and Next.js frontend:
-
+### Running the Services
 ```bash
 # Terminal 1: Launch Python FastAPI backend (Port 8000)
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 
 # Terminal 2: Launch Next.js frontend (Port 3000)
 npm run dev
@@ -85,18 +208,26 @@ npm run dev
 # Open http://localhost:3000 in your browser
 ```
 
+Alternatively, run the unified dev script:
+```bash
+node scripts/dev.js
+```
+
 ### Running Automated Test Suites
 ```bash
-# Run Python backend tests (24 test suites)
-python -m pytest backend/tests
+# Run Python backend test suite (32 tests including PostgreSQL persistence & foreign key cascades)
+python -m pytest backend/tests -v
 
-# Run TypeScript tests (16 test suites)
+# Run TypeScript test suite (16 tests)
 npm test
+
+# Run Next.js production build verification
+npm run build
 ```
 
 ---
 
-## 4. End-to-End Walkthrough Guide
+## 7. End-to-End Walkthrough Guide
 
 ### Step 1: Parent Configures Subjects & Study Hours
 1. Navigate to `http://localhost:3000/parent`.
@@ -119,10 +250,10 @@ npm test
    - Click **"Save Session to Running Notebook"**.
    - Notice the celebratory reward alert: `⭐ You earned 4 Stars (2x Study Hours Bonus!) and +50 XP! Study Streak: 3 days 🔥`.
 4. Check the **Running Notebook Archive**:
-   - The session is permanently stored in the database.
+   - The session is permanently stored in PostgreSQL.
    - Next time you select Subject 1, these pointers immediately appear in the **Quick Revision** drawer!
 
 ### Step 3: Test Boundary Policy & Mentor Transparency
 1. In the Companion Chat, ask for forbidden homework help:
    - *"Can you write my complete physics lab report on momentum conservation for me to submit?"*
-2. The mentor character (Sage Owl) steps in with a supportive explanation, explaining why doing the reasoning ourselves builds real mastery, and offers guided learning steps (e.g., walk through calculating velocity vectors or outlining data tables).
+2. The mentor character (Moss) steps in with a supportive explanation, explaining why doing the reasoning ourselves builds real mastery, and offers guided learning steps (e.g., walk through calculating velocity vectors or outlining data tables).

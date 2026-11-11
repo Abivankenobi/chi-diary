@@ -4,8 +4,13 @@ from typing import Literal, Optional, List
 import uuid
 import secrets
 from datetime import datetime, timedelta
+
 from backend.auth_util import get_current_user
-from backend.database import get_db_connection, hash_password, verify_password
+from backend.database import SessionLocal, db_session, hash_password, verify_password
+from backend.models_orm import (
+    User, Session as UserSession, CharacterPreference, StudySubject,
+    GamificationProfile, StudySchedule, Policy, PolicyVersion
+)
 from backend.utils import now_iso
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -48,14 +53,17 @@ class UpdateProfileRequest(BaseModel):
 class LinkFamilyRequest(BaseModel):
     familyCode: str
 
-def create_session(conn, user_id: str, days: int = 14) -> str:
+def create_session(db, user_id: str, days: int = 14) -> str:
     token = secrets.token_hex(32)
     now = datetime.now()
     expires_at = (now + timedelta(days=days)).isoformat()
-    conn.execute(
-        "INSERT INTO sessions (token, userId, expiresAt, createdAt) VALUES (?, ?, ?, ?)",
-        (token, user_id, expires_at, now.isoformat())
+    session = UserSession(
+        token=token,
+        userId=user_id,
+        expiresAt=expires_at,
+        createdAt=now.isoformat()
     )
+    db.add(session)
     return token
 
 def set_auth_cookies(response: Response, token: str, user_id: str, role: str):
@@ -67,29 +75,36 @@ def set_auth_cookies(response: Response, token: str, user_id: str, role: str):
 @router.get("/me")
 def get_me(request: Request):
     user = get_current_user(request)
-    conn = get_db_connection()
-    cur = conn.cursor()
-
     family_members = []
-    if user['role'] == 'parent':
-        # Get all linked children
-        cur.execute("""
-            SELECT u.id, u.displayName, u.avatar, u.gradeLevel, u.learningStyle,
-                   gp.stars, gp.currentStreak, gp.level, gp.levelTitle
-            FROM users u
-            LEFT JOIN gamification_profiles gp ON u.id = gp.userId
-            WHERE u.parentId = ? OR u.familyCode = ?
-        """, (user['id'], user.get('familyCode', '')))
-        family_members = [dict(r) for r in cur.fetchall()]
-    elif user['role'] == 'teen':
-        # Get parent details if linked
-        if user.get('parentId'):
-            cur.execute("SELECT id, displayName, email, avatar, familyCode FROM users WHERE id = ?", (user['parentId'],))
-            row = cur.fetchone()
-            if row:
-                family_members = [dict(row)]
 
-    conn.close()
+    with SessionLocal() as db:
+        if user['role'] == 'parent':
+            # Get all linked children
+            children = db.query(User).filter(
+                (User.parentId == user['id']) | (User.familyCode == user.get('familyCode', ''))
+            ).filter(User.id != user['id']).all()
+            for child in children:
+                cd = child.to_dict()
+                if child.gamification_profile:
+                    cd.update({
+                        'stars': child.gamification_profile.stars,
+                        'currentStreak': child.gamification_profile.currentStreak,
+                        'level': child.gamification_profile.level,
+                        'levelTitle': child.gamification_profile.levelTitle
+                    })
+                family_members.append(cd)
+        elif user['role'] == 'teen':
+            if user.get('parentId'):
+                parent = db.get(User, user['parentId'])
+                if parent:
+                    family_members = [{
+                        'id': parent.id,
+                        'displayName': parent.displayName,
+                        'email': parent.email,
+                        'avatar': parent.avatar,
+                        'familyCode': parent.familyCode
+                    }]
+
     return {
         "user": user,
         "family": family_members
@@ -97,40 +112,51 @@ def get_me(request: Request):
 
 @router.post("/signup/teen")
 def signup_teen(req: TeenSignupRequest, response: Response):
-    conn = get_db_connection()
-    cur = conn.cursor()
     now = now_iso()
+    clean_email = req.email.lower().strip()
 
-    # Check if email is already registered
-    cur.execute("SELECT id FROM users WHERE email = ?", (req.email.lower().strip(),))
-    if cur.fetchone():
-        conn.close()
-        raise HTTPException(status_code=400, detail="An account with this email already exists.")
+    with SessionLocal() as db:
+        existing = db.query(User).filter(User.email == clean_email).first()
+        if existing:
+            raise HTTPException(status_code=400, detail="An account with this email already exists.")
 
-    teen_id = f"teen-{uuid.uuid4().hex[:8]}"
-    pw_hash = hash_password(req.password)
+        teen_id = f"teen-{uuid.uuid4().hex[:8]}"
+        pw_hash = hash_password(req.password)
 
-    parent_id = None
-    family_code = req.familyCode.strip().upper() if req.familyCode else None
-    if family_code:
-        cur.execute("SELECT id FROM users WHERE familyCode = ? AND role = 'parent'", (family_code,))
-        parent_row = cur.fetchone()
-        if parent_row:
-            parent_id = parent_row['id']
+        parent_id = None
+        family_code = req.familyCode.strip().upper() if req.familyCode else None
+        if family_code:
+            parent = db.query(User).filter(User.familyCode == family_code, User.role == 'parent').first()
+            if parent:
+                parent_id = parent.id
 
-    with conn:
         # 1. Insert Teen User
-        conn.execute("""
-            INSERT INTO users (id, role, displayName, email, passwordHash, avatar, parentId, familyCode, gradeLevel, learningStyle, studyGoal, createdAt, updatedAt)
-            VALUES (?, 'teen', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (teen_id, req.displayName.strip(), req.email.lower().strip(), pw_hash, req.avatar, parent_id, family_code, req.gradeLevel, req.learningStyle, req.studyGoal, now, now))
+        teen_user = User(
+            id=teen_id,
+            role='teen',
+            displayName=req.displayName.strip(),
+            email=clean_email,
+            passwordHash=pw_hash,
+            avatar=req.avatar or '🌱',
+            parentId=parent_id,
+            familyCode=family_code,
+            gradeLevel=req.gradeLevel or 'Grade 9',
+            learningStyle=req.learningStyle or 'Visual & Reflective',
+            studyGoal=req.studyGoal or 'Master high school fundamentals',
+            createdAt=now,
+            updatedAt=now
+        )
+        db.add(teen_user)
 
         # 2. Character preference
-        char_id = req.characterId if req.characterId in ['moss', 'echo', 'zephyr', 'nova'] else 'moss'
-        conn.execute("""
-            INSERT INTO character_preferences (id, userId, characterId, style, updatedAt)
-            VALUES (?, ?, ?, 'reflective', ?)
-        """, (f"pref-{uuid.uuid4().hex[:8]}", teen_id, char_id, now))
+        char_id = req.characterId if req.characterId in ['moss', 'nova', 'pip'] else 'moss'
+        db.add(CharacterPreference(
+            id=f"pref-{uuid.uuid4().hex[:8]}",
+            userId=teen_id,
+            characterId=char_id,
+            style='reflective',
+            updatedAt=now
+        ))
 
         # 3. Seed 6 Default Study Subjects
         default_subjects = [
@@ -142,27 +168,50 @@ def signup_teen(req: TeenSignupRequest, response: Response):
             (6, "World History", "Historical contexts, sources & critical essays", "rose")
         ]
         for num, name, goal, col in default_subjects:
-            conn.execute("""
-                INSERT INTO study_subjects (id, userId, subjectNumber, name, targetGoal, color, createdAt, updatedAt)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, (f"subj-{uuid.uuid4().hex[:8]}", teen_id, num, name, goal, col, now, now))
+            db.add(StudySubject(
+                id=f"subj-{uuid.uuid4().hex[:8]}",
+                userId=teen_id,
+                subjectNumber=num,
+                name=name,
+                targetGoal=goal,
+                color=col,
+                createdAt=now,
+                updatedAt=now
+            ))
 
         # 4. Gamification Profile
-        conn.execute("""
-            INSERT INTO gamification_profiles (userId, score, stars, currentStreak, longestStreak, level, levelTitle, updatedAt)
-            VALUES (?, 100, 5, 1, 1, 1, 'Focus Explorer', ?)
-        """, (teen_id, now))
+        db.add(GamificationProfile(
+            userId=teen_id,
+            score=100,
+            stars=5,
+            currentStreak=1,
+            longestStreak=1,
+            level=1,
+            levelTitle='Focus Explorer',
+            updatedAt=now
+        ))
 
         # 5. Study Schedule
-        conn.execute("""
-            INSERT INTO study_schedules (id, userId, enabled, startHour, startMinute, endHour, endMinute, activeDays, studyGoalMinutes, bonusStarMultiplier, activeNowOverride, parentNote, updatedAt)
-            VALUES (?, ?, 1, 16, 0, 19, 0, '["mon","tue","wed","thu","fri"]', 45, 2, 1, 'Daily focus hours: complete homework reflections and practice.', ?)
-        """, (f"sched-{uuid.uuid4().hex[:8]}", teen_id, now))
+        db.add(StudySchedule(
+            id=f"sched-{uuid.uuid4().hex[:8]}",
+            userId=teen_id,
+            enabled=1,
+            startHour=16,
+            startMinute=0,
+            endHour=19,
+            endMinute=0,
+            activeDays=["mon", "tue", "wed", "thu", "fri"],
+            studyGoalMinutes=45,
+            bonusStarMultiplier=2,
+            activeNowOverride=1,
+            parentNote='Daily focus hours: complete homework reflections and practice.',
+            updatedAt=now
+        ))
 
         # 6. Session Token
-        token = create_session(conn, teen_id)
+        token = create_session(db, teen_id)
+        db.commit()
 
-    conn.close()
     set_auth_cookies(response, token, teen_id, 'teen')
 
     return {
@@ -172,7 +221,7 @@ def signup_teen(req: TeenSignupRequest, response: Response):
             "id": teen_id,
             "role": "teen",
             "displayName": req.displayName.strip(),
-            "email": req.email.lower().strip(),
+            "email": clean_email,
             "avatar": req.avatar,
             "gradeLevel": req.gradeLevel,
             "learningStyle": req.learningStyle,
@@ -184,25 +233,31 @@ def signup_teen(req: TeenSignupRequest, response: Response):
 
 @router.post("/signup/parent")
 def signup_parent(req: ParentSignupRequest, response: Response):
-    conn = get_db_connection()
-    cur = conn.cursor()
     now = now_iso()
+    clean_email = req.email.lower().strip()
 
-    cur.execute("SELECT id FROM users WHERE email = ?", (req.email.lower().strip(),))
-    if cur.fetchone():
-        conn.close()
-        raise HTTPException(status_code=400, detail="An account with this email already exists.")
+    with SessionLocal() as db:
+        existing = db.query(User).filter(User.email == clean_email).first()
+        if existing:
+            raise HTTPException(status_code=400, detail="An account with this email already exists.")
 
-    parent_id = f"parent-{uuid.uuid4().hex[:8]}"
-    family_code = f"QUEST-{secrets.token_hex(2).upper()}"
-    pw_hash = hash_password(req.password)
+        parent_id = f"parent-{uuid.uuid4().hex[:8]}"
+        family_code = f"QUEST-{secrets.token_hex(2).upper()}"
+        pw_hash = hash_password(req.password)
 
-    with conn:
         # 1. Insert Parent
-        conn.execute("""
-            INSERT INTO users (id, role, displayName, email, passwordHash, avatar, familyCode, createdAt, updatedAt)
-            VALUES (?, 'parent', ?, ?, ?, ?, ?, ?, ?)
-        """, (parent_id, req.displayName.strip(), req.email.lower().strip(), pw_hash, req.avatar, family_code, now, now))
+        parent_user = User(
+            id=parent_id,
+            role='parent',
+            displayName=req.displayName.strip(),
+            email=clean_email,
+            passwordHash=pw_hash,
+            avatar=req.avatar or '🛡️',
+            familyCode=family_code,
+            createdAt=now,
+            updatedAt=now
+        )
+        db.add(parent_user)
 
         # 2. Seed Default Academic Policy Draft
         policy_id = f"policy-{uuid.uuid4().hex[:8]}"
@@ -215,16 +270,25 @@ def signup_parent(req: ParentSignupRequest, response: Response):
             "preferred_alternatives": ["Guide step-by-step", "Provide conceptual outlines"],
             "severity": "moderate"
         }
-        import json
-        conn.execute("""
-            INSERT INTO policies (id, ownerUserId, name, currentVersion, status, createdAt, updatedAt)
-            VALUES (?, ?, 'Academic Integrity Boundary', 1, 'ACTIVE', ?, ?)
-        """, (policy_id, parent_id, now, now))
-
-        conn.execute("""
-            INSERT INTO policy_versions (id, policyId, versionNumber, naturalLanguageRule, structuredPolicy, status, createdAt, activatedAt)
-            VALUES (?, ?, 1, 'Help my child understand homework without writing the final assignment for submission.', ?, 'ACTIVE', ?, ?)
-        """, (f"pv-{uuid.uuid4().hex[:8]}", policy_id, json.dumps(initial_policy), now, now))
+        db.add(Policy(
+            id=policy_id,
+            ownerUserId=parent_id,
+            name="Academic Integrity Boundary",
+            currentVersion=1,
+            status='ACTIVE',
+            createdAt=now,
+            updatedAt=now
+        ))
+        db.add(PolicyVersion(
+            id=f"pv-{uuid.uuid4().hex[:8]}",
+            policyId=policy_id,
+            versionNumber=1,
+            naturalLanguageRule="Help my child understand homework without writing the final assignment for submission.",
+            structuredPolicy=initial_policy,
+            status='ACTIVE',
+            createdAt=now,
+            activatedAt=now
+        ))
 
         # 3. Create Linked Child Profile if childName was provided
         linked_teen = None
@@ -234,15 +298,29 @@ def signup_parent(req: ParentSignupRequest, response: Response):
             child_email = f"{child_name.lower().replace(' ', '')}@{family_code.lower()}.local"
             child_pw_hash = hash_password("study1234")
 
-            conn.execute("""
-                INSERT INTO users (id, role, displayName, email, passwordHash, avatar, parentId, familyCode, gradeLevel, learningStyle, studyGoal, createdAt, updatedAt)
-                VALUES (?, 'teen', ?, ?, ?, '🌱', ?, ?, ?, 'Visual & Reflective', 'Master high school fundamentals', ?, ?)
-            """, (teen_id, child_name, child_email, child_pw_hash, parent_id, family_code, req.childGrade, now, now))
+            db.add(User(
+                id=teen_id,
+                role='teen',
+                displayName=child_name,
+                email=child_email,
+                passwordHash=child_pw_hash,
+                avatar='🌱',
+                parentId=parent_id,
+                familyCode=family_code,
+                gradeLevel=req.childGrade or 'Grade 9',
+                learningStyle='Visual & Reflective',
+                studyGoal='Master high school fundamentals',
+                createdAt=now,
+                updatedAt=now
+            ))
 
-            conn.execute("""
-                INSERT INTO character_preferences (id, userId, characterId, style, updatedAt)
-                VALUES (?, ?, 'moss', 'reflective', ?)
-            """, (f"pref-{uuid.uuid4().hex[:8]}", teen_id, now))
+            db.add(CharacterPreference(
+                id=f"pref-{uuid.uuid4().hex[:8]}",
+                userId=teen_id,
+                characterId='moss',
+                style='reflective',
+                updatedAt=now
+            ))
 
             default_subjects = [
                 (1, "Mathematics", "Problem-solving, algebra & calculus mastery", "blue"),
@@ -253,20 +331,43 @@ def signup_parent(req: ParentSignupRequest, response: Response):
                 (6, "World History", "Historical contexts, sources & critical essays", "rose")
             ]
             for num, sname, sgoal, scol in default_subjects:
-                conn.execute("""
-                    INSERT INTO study_subjects (id, userId, subjectNumber, name, targetGoal, color, createdAt, updatedAt)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, (f"subj-{uuid.uuid4().hex[:8]}", teen_id, num, sname, sgoal, scol, now, now))
+                db.add(StudySubject(
+                    id=f"subj-{uuid.uuid4().hex[:8]}",
+                    userId=teen_id,
+                    subjectNumber=num,
+                    name=sname,
+                    targetGoal=sgoal,
+                    color=scol,
+                    createdAt=now,
+                    updatedAt=now
+                ))
 
-            conn.execute("""
-                INSERT INTO gamification_profiles (userId, score, stars, currentStreak, longestStreak, level, levelTitle, updatedAt)
-                VALUES (?, 100, 5, 1, 1, 1, 'Focus Explorer', ?)
-            """, (teen_id, now))
+            db.add(GamificationProfile(
+                userId=teen_id,
+                score=100,
+                stars=5,
+                currentStreak=1,
+                longestStreak=1,
+                level=1,
+                levelTitle='Focus Explorer',
+                updatedAt=now
+            ))
 
-            conn.execute("""
-                INSERT INTO study_schedules (id, userId, enabled, startHour, startMinute, endHour, endMinute, activeDays, studyGoalMinutes, bonusStarMultiplier, activeNowOverride, parentNote, updatedAt)
-                VALUES (?, ?, 1, 16, 0, 19, 0, '["mon","tue","wed","thu","fri"]', 45, 2, 1, 'Mandated study hours: complete homework reflections and practice.', ?)
-            """, (f"sched-{uuid.uuid4().hex[:8]}", teen_id, now))
+            db.add(StudySchedule(
+                id=f"sched-{uuid.uuid4().hex[:8]}",
+                userId=teen_id,
+                enabled=1,
+                startHour=16,
+                startMinute=0,
+                endHour=19,
+                endMinute=0,
+                activeDays=["mon", "tue", "wed", "thu", "fri"],
+                studyGoalMinutes=45,
+                bonusStarMultiplier=2,
+                activeNowOverride=1,
+                parentNote='Mandated study hours: complete homework reflections and practice.',
+                updatedAt=now
+            ))
 
             linked_teen = {
                 "id": teen_id,
@@ -276,9 +377,9 @@ def signup_parent(req: ParentSignupRequest, response: Response):
             }
 
         # 4. Session Token
-        token = create_session(conn, parent_id)
+        token = create_session(db, parent_id)
+        db.commit()
 
-    conn.close()
     set_auth_cookies(response, token, parent_id, 'parent')
 
     return {
@@ -288,7 +389,7 @@ def signup_parent(req: ParentSignupRequest, response: Response):
             "id": parent_id,
             "role": "parent",
             "displayName": req.displayName.strip(),
-            "email": req.email.lower().strip(),
+            "email": clean_email,
             "avatar": req.avatar,
             "familyCode": family_code
         },
@@ -297,47 +398,44 @@ def signup_parent(req: ParentSignupRequest, response: Response):
 
 @router.post("/login")
 def login(req: LoginRequest, response: Response):
-    conn = get_db_connection()
-    cur = conn.cursor()
-
     email_clean = req.email.lower().strip()
-    cur.execute("SELECT * FROM users WHERE email = ? OR displayName = ?", (email_clean, req.email.strip()))
-    user_row = cur.fetchone()
 
-    if not user_row:
-        conn.close()
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    with SessionLocal() as db:
+        user = db.query(User).filter(
+            (User.email == email_clean) | (User.displayName == req.email.strip())
+        ).first()
 
-    user = dict(user_row)
-    pw_hash = user.get('passwordHash')
-
-    # Verify password (also allow 'demo1234' on demo accounts)
-    if not pw_hash or not verify_password(req.password, pw_hash):
-        if not (user['id'] in ['teen-1', 'parent-1'] and req.password in ['demo1234', 'password']):
-            conn.close()
+        if not user:
             raise HTTPException(status_code=401, detail="Invalid email or password.")
 
-    with conn:
-        token = create_session(conn, user['id'])
+        pw_hash = user.passwordHash
+        # Verify password (also allow 'demo1234' on default accounts)
+        if not pw_hash or not verify_password(req.password, pw_hash):
+            if not (user.id in ['teen-1', 'parent-1'] and req.password in ['demo1234', 'password']):
+                raise HTTPException(status_code=401, detail="Invalid email or password.")
 
-    conn.close()
-    set_auth_cookies(response, token, user['id'], user['role'])
+        token = create_session(db, user.id)
+        db.commit()
 
-    user.pop('passwordHash', None)
+        user_dict = user.to_dict()
+
+    set_auth_cookies(response, token, user_dict['id'], user_dict['role'])
+
     return {
         "success": True,
         "message": "Logged in successfully!",
-        "user": user
+        "user": user_dict
     }
 
 @router.post("/logout")
 def logout(request: Request, response: Response):
     session_token = request.cookies.get('chi_session_token')
     if session_token:
-        conn = get_db_connection()
-        with conn:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (session_token,))
-        conn.close()
+        with SessionLocal() as db:
+            sess = db.get(UserSession, session_token)
+            if sess:
+                db.delete(sess)
+                db.commit()
 
     response.delete_cookie(key="chi_session_token", path="/")
     response.delete_cookie(key="chi_user_id", path="/")
@@ -346,46 +444,30 @@ def logout(request: Request, response: Response):
 @router.put("/profile")
 def update_profile(req: UpdateProfileRequest, request: Request):
     user = get_current_user(request)
-    conn = get_db_connection()
     now = now_iso()
 
-    updates = []
-    values = []
+    with SessionLocal() as db:
+        u = db.get(User, user['id'])
+        if not u:
+            raise HTTPException(status_code=404, detail="User not found")
 
-    if req.displayName is not None:
-        updates.append("displayName = ?")
-        values.append(req.displayName.strip())
-    if req.avatar is not None:
-        updates.append("avatar = ?")
-        values.append(req.avatar.strip())
-    if req.gradeLevel is not None:
-        updates.append("gradeLevel = ?")
-        values.append(req.gradeLevel.strip())
-    if req.learningStyle is not None:
-        updates.append("learningStyle = ?")
-        values.append(req.learningStyle.strip())
-    if req.studyGoal is not None:
-        updates.append("studyGoal = ?")
-        values.append(req.studyGoal.strip())
-    if req.bio is not None:
-        updates.append("bio = ?")
-        values.append(req.bio.strip())
+        if req.displayName is not None:
+            u.displayName = req.displayName.strip()
+        if req.avatar is not None:
+            u.avatar = req.avatar.strip()
+        if req.gradeLevel is not None:
+            u.gradeLevel = req.gradeLevel.strip()
+        if req.learningStyle is not None:
+            u.learningStyle = req.learningStyle.strip()
+        if req.studyGoal is not None:
+            u.studyGoal = req.studyGoal.strip()
+        if req.bio is not None:
+            u.bio = req.bio.strip()
 
-    if updates:
-        updates.append("updatedAt = ?")
-        values.append(now)
-        values.append(user['id'])
+        u.updatedAt = now
+        db.commit()
+        updated_user = u.to_dict()
 
-        sql = f"UPDATE users SET {', '.join(updates)} WHERE id = ?"
-        with conn:
-            conn.execute(sql, tuple(values))
-
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM users WHERE id = ?", (user['id'],))
-    updated_user = dict(cur.fetchone())
-    conn.close()
-
-    updated_user.pop('passwordHash', None)
     return {
         "success": True,
         "message": "Profile updated successfully!",
@@ -397,23 +479,23 @@ def link_family(req: LinkFamilyRequest, request: Request):
     user = get_current_user(request)
     code = req.familyCode.strip().upper()
 
-    conn = get_db_connection()
-    cur = conn.cursor()
+    with SessionLocal() as db:
+        parent = db.query(User).filter(User.familyCode == code, User.role == 'parent').first()
+        if not parent:
+            raise HTTPException(status_code=404, detail="Family code not found. Please double-check the code with your parent.")
 
-    cur.execute("SELECT id, displayName FROM users WHERE familyCode = ? AND role = 'parent'", (code,))
-    parent_row = cur.fetchone()
-    if not parent_row:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Family code not found. Please double-check the code with your parent.")
+        teen = db.get(User, user['id'])
+        if teen:
+            teen.parentId = parent.id
+            teen.familyCode = code
+            db.commit()
 
-    parent_id = parent_row['id']
-    with conn:
-        conn.execute("UPDATE users SET parentId = ?, familyCode = ? WHERE id = ?", (parent_id, code, user['id']))
-    conn.close()
+        parent_name = parent.displayName
+        parent_id = parent.id
 
     return {
         "success": True,
-        "message": f"Successfully linked to {parent_row['displayName']}'s family account!",
+        "message": f"Successfully linked to {parent_name}'s family account!",
         "parentId": parent_id,
         "familyCode": code
     }
@@ -423,10 +505,9 @@ def switch_role(req: SwitchRoleRequest, response: Response):
     user_id = 'parent-1' if req.role == 'parent' else 'teen-1'
     display_name = 'Jordan' if req.role == 'parent' else 'Alex'
 
-    conn = get_db_connection()
-    with conn:
-        token = create_session(conn, user_id)
-    conn.close()
+    with SessionLocal() as db:
+        token = create_session(db, user_id)
+        db.commit()
 
     set_auth_cookies(response, token, user_id, req.role)
 

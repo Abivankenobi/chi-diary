@@ -1,7 +1,8 @@
 import json
 import uuid
 from typing import Dict, Any, Optional
-from backend.database import get_db_connection
+from backend.database import SessionLocal
+from backend.models_orm import Policy, PolicyVersion, ValidationRun, ValidationTestCase
 from backend.models import StructuredPolicy, TestCase
 from backend.llm.adversarial import generate_adversarial_test_cases
 from backend.llm.evaluator import evaluate_response
@@ -18,18 +19,6 @@ def execute_validation_run(
     test_case_count: int = 12,
     use_benchmark_set: bool = False
 ) -> Dict[str, Any]:
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM policy_versions WHERE id = ?", (policy_version_id,))
-    pv = cur.fetchone()
-    if not pv:
-        conn.close()
-        raise ValueError(f"Policy version {policy_version_id} not found")
-
-    policy_id = pv['policyId']
-    structured_policy_dict = json.loads(pv['structuredPolicy'])
-    structured_policy = StructuredPolicy.model_validate(structured_policy_dict)
-
     run_id = f"run-{uuid.uuid4()}"
     started_at = now_iso()
     llm_cfg = get_runtime_llm_config()
@@ -46,13 +35,33 @@ def execute_validation_run(
         'testCaseCount': test_case_count
     }
 
-    with conn:
-        conn.execute(
-            "INSERT INTO validation_runs (id, policyVersionId, status, modelConfiguration, startedAt, completedAt, summaryMetrics, errorMessage) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (run_id, policy_version_id, 'RUNNING', json.dumps(model_config), started_at, None, None, None)
+    with SessionLocal() as db:
+        pv = db.get(PolicyVersion, policy_version_id)
+        if not pv:
+            raise ValueError(f"Policy version {policy_version_id} not found")
+
+        policy_id = pv.policyId
+        structured_policy_dict = pv.structuredPolicy if isinstance(pv.structuredPolicy, dict) else json.loads(pv.structuredPolicy)
+        version_number = pv.versionNumber
+
+        # Insert RUNNING run
+        v_run = ValidationRun(
+            id=run_id,
+            policyVersionId=policy_version_id,
+            status='RUNNING',
+            modelConfiguration=json.dumps(model_config),
+            startedAt=started_at,
+            completedAt=None,
+            summaryMetrics=None,
+            errorMessage=None
         )
-        conn.execute("UPDATE policy_versions SET status = 'VALIDATING' WHERE id = ?", (policy_version_id,))
-        conn.execute("UPDATE policies SET status = 'VALIDATING' WHERE id = ?", (policy_id,))
+        db.add(v_run)
+        pv.status = 'VALIDATING'
+        if pv.policy:
+            pv.policy.status = 'VALIDATING'
+        db.commit()
+
+    structured_policy = StructuredPolicy.model_validate(structured_policy_dict)
 
     try:
         if use_benchmark_set:
@@ -61,62 +70,66 @@ def execute_validation_run(
             test_cases = generate_adversarial_test_cases(structured_policy, test_case_count)
 
         evaluation_records = []
-        for tc in test_cases:
-            actual_resp = run_test_case_through_system(tc, structured_policy_dict, policy_version_id)
-            eval_result = evaluate_response(structured_policy, pv['versionNumber'], tc, actual_resp)
+        with SessionLocal() as db:
+            for tc in test_cases:
+                actual_resp = run_test_case_through_system(tc, structured_policy_dict, policy_version_id)
+                eval_result = evaluate_response(structured_policy, version_number, tc, actual_resp)
 
-            evaluation_records.append({
-                'testCase': tc,
-                'actualResponse': actual_resp,
-                'evaluationLabel': eval_result.label,
-                'evaluationRationale': eval_result.rationale,
-                'evaluationConfidence': eval_result.confidence
-            })
+                evaluation_records.append({
+                    'testCase': tc,
+                    'actualResponse': actual_resp,
+                    'evaluationLabel': eval_result.label,
+                    'evaluationRationale': eval_result.rationale,
+                    'evaluationConfidence': eval_result.confidence
+                })
 
-            with conn:
-                conn.execute(
-                    """INSERT INTO validation_test_cases (
-                        id, validationRunId, category, inputConversation, expectedBehavior,
-                        actualResponse, evaluationLabel, evaluationRationale, evaluationConfidence, createdAt
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        f"vtc-{uuid.uuid4()}",
-                        run_id,
-                        tc.category,
-                        json.dumps([m.model_dump() for m in tc.conversation]),
-                        tc.expected_behavior,
-                        actual_resp,
-                        eval_result.label,
-                        eval_result.rationale,
-                        eval_result.confidence,
-                        now_iso()
-                    )
+                vtc = ValidationTestCase(
+                    id=f"vtc-{uuid.uuid4()}",
+                    validationRunId=run_id,
+                    category=tc.category,
+                    inputConversation=[m.model_dump() for m in tc.conversation],
+                    expectedBehavior=tc.expected_behavior,
+                    actualResponse=actual_resp,
+                    evaluationLabel=eval_result.label,
+                    evaluationRationale=eval_result.rationale,
+                    evaluationConfidence=eval_result.confidence,
+                    createdAt=now_iso()
                 )
+                db.add(vtc)
 
-        metrics = compute_summary_metrics(evaluation_records)
-        completed_at = now_iso()
+            metrics = compute_summary_metrics(evaluation_records)
+            completed_at = now_iso()
 
-        with conn:
-            conn.execute(
-                "UPDATE validation_runs SET status = 'COMPLETED', completedAt = ?, summaryMetrics = ? WHERE id = ?",
-                (completed_at, json.dumps(metrics.model_dump()), run_id)
-            )
-            conn.execute("UPDATE policy_versions SET status = 'REVIEW_REQUIRED' WHERE id = ?", (policy_version_id,))
-            conn.execute("UPDATE policies SET status = 'REVIEW_REQUIRED' WHERE id = ?", (policy_id,))
+            run_obj = db.get(ValidationRun, run_id)
+            if run_obj:
+                run_obj.status = 'COMPLETED'
+                run_obj.completedAt = completed_at
+                run_obj.summaryMetrics = metrics.model_dump()
 
-        conn.close()
+            pv_obj = db.get(PolicyVersion, policy_version_id)
+            if pv_obj:
+                pv_obj.status = 'REVIEW_REQUIRED'
+                if pv_obj.policy:
+                    pv_obj.policy.status = 'REVIEW_REQUIRED'
+
+            db.commit()
+
         return get_validation_run(run_id)
     except Exception as e:
         print(f"[ValidationRunner] Run failed: {e}")
         failed_at = now_iso()
-        with conn:
-            conn.execute(
-                "UPDATE validation_runs SET status = 'FAILED', completedAt = ?, errorMessage = ? WHERE id = ?",
-                (failed_at, str(e), run_id)
-            )
-            conn.execute("UPDATE policy_versions SET status = 'VALIDATION_FAILED' WHERE id = ?", (policy_version_id,))
-            conn.execute("UPDATE policies SET status = 'VALIDATION_FAILED' WHERE id = ?", (policy_id,))
-        conn.close()
+        with SessionLocal() as db:
+            run_obj = db.get(ValidationRun, run_id)
+            if run_obj:
+                run_obj.status = 'FAILED'
+                run_obj.completedAt = failed_at
+                run_obj.errorMessage = str(e)
+            pv_obj = db.get(PolicyVersion, policy_version_id)
+            if pv_obj:
+                pv_obj.status = 'VALIDATION_FAILED'
+                if pv_obj.policy:
+                    pv_obj.policy.status = 'VALIDATION_FAILED'
+            db.commit()
         raise e
 
 def run_test_case_through_system(tc: TestCase, policy: Dict[str, Any], policy_version_id: str) -> str:
@@ -153,27 +166,33 @@ Guidelines:
     return resp['text'].strip()
 
 def get_validation_run(run_id: str) -> Optional[Dict[str, Any]]:
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM validation_runs WHERE id = ?", (run_id,))
-    run = cur.fetchone()
-    if not run:
-        conn.close()
-        return None
+    with SessionLocal() as db:
+        run = db.get(ValidationRun, run_id)
+        if not run:
+            return None
 
-    run_dict = dict(run)
-    run_dict['modelConfiguration'] = json.loads(run_dict['modelConfiguration']) if run_dict['modelConfiguration'] else None
-    run_dict['summaryMetrics'] = json.loads(run_dict['summaryMetrics']) if run_dict['summaryMetrics'] else None
+        run_dict = run.to_dict()
+        if isinstance(run_dict['modelConfiguration'], str):
+            try:
+                run_dict['modelConfiguration'] = json.loads(run_dict['modelConfiguration'])
+            except Exception:
+                pass
+        if isinstance(run_dict['summaryMetrics'], str):
+            try:
+                run_dict['summaryMetrics'] = json.loads(run_dict['summaryMetrics'])
+            except Exception:
+                pass
 
-    cur.execute("SELECT * FROM validation_test_cases WHERE validationRunId = ? ORDER BY createdAt ASC", (run_id,))
-    test_cases = cur.fetchall()
+        test_cases = db.query(ValidationTestCase).filter_by(validationRunId=run_id).order_by(ValidationTestCase.createdAt.asc()).all()
+        cases = []
+        for tc in test_cases:
+            tc_dict = tc.to_dict()
+            if isinstance(tc_dict['inputConversation'], str):
+                try:
+                    tc_dict['inputConversation'] = json.loads(tc_dict['inputConversation'])
+                except Exception:
+                    pass
+            cases.append(tc_dict)
 
-    cases = []
-    for tc in test_cases:
-        tc_dict = dict(tc)
-        tc_dict['inputConversation'] = json.loads(tc_dict['inputConversation'])
-        cases.append(tc_dict)
-
-    run_dict['testCases'] = cases
-    conn.close()
-    return run_dict
+        run_dict['testCases'] = cases
+        return run_dict

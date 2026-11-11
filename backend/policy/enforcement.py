@@ -1,7 +1,8 @@
 import uuid
 from typing import Dict, Any, Tuple, List
 from backend.models import EnforcementResult, StructuredPolicy
-from backend.database import get_db_connection
+from backend.database import SessionLocal
+from backend.models_orm import Conversation, Message, PolicyDecision
 from backend.characters import CHARACTERS
 from backend.llm.mentor import generate_mentor_explanation
 from backend.llm.provider import call_llm
@@ -77,39 +78,41 @@ def check_generated_output_violation(response_text: str, policy: Dict[str, Any])
     return False, 'NONE'
 
 def get_recent_conversation_history(conversation_id: str, limit: int = 6) -> List[Dict[str, str]]:
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute(
-        "SELECT role, content FROM messages WHERE conversationId = ? ORDER BY createdAt DESC LIMIT ?",
-        (conversation_id, limit)
-    )
-    rows = cur.fetchall()
-    conn.close()
-
-    history = []
-    for r in reversed(rows):
-        role = 'assistant' if r['role'] == 'mentor' else r['role']
-        history.append({'role': role, 'content': r['content']})
-    return history
+    with SessionLocal() as db:
+        rows = db.query(Message).filter_by(conversationId=conversation_id).order_by(Message.createdAt.desc()).limit(limit).all()
+        history = []
+        for r in reversed(rows):
+            role = 'assistant' if r.role == 'mentor' else r.role
+            history.append({'role': role, 'content': r.content})
+        return history
 
 def log_policy_decision(conversation_id: str, policy_version_id: str, decision: str, reason_code: str):
     try:
-        conn = get_db_connection()
         now = now_iso()
-        with conn:
-            # Ensure conversation exists if during tests
-            cur = conn.cursor()
-            cur.execute("SELECT id FROM conversations WHERE id = ?", (conversation_id,))
-            if not cur.fetchone():
-                conn.execute(
-                    "INSERT OR IGNORE INTO conversations (id, userId, characterId, createdAt, updatedAt) VALUES (?, 'teen-1', 'moss', ?, ?)",
-                    (conversation_id, now, now)
+        with SessionLocal() as db:
+            conv = db.get(Conversation, conversation_id)
+            if not conv:
+                conv = Conversation(
+                    id=conversation_id,
+                    userId='teen-1',
+                    characterId='moss',
+                    createdAt=now,
+                    updatedAt=now
                 )
-            conn.execute(
-                "INSERT INTO policy_decisions (id, conversationId, messageId, policyVersionId, decision, reasonCode, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (f"dec-{uuid.uuid4()}", conversation_id, f"msg-{uuid.uuid4()}", policy_version_id, decision, reason_code, now)
+                db.add(conv)
+                db.flush()
+
+            dec = PolicyDecision(
+                id=f"dec-{uuid.uuid4()}",
+                conversationId=conversation_id,
+                messageId=f"msg-{uuid.uuid4()}",
+                policyVersionId=policy_version_id,
+                decision=decision,
+                reasonCode=reason_code,
+                createdAt=now
             )
-        conn.close()
+            db.add(dec)
+            db.commit()
     except Exception as e:
         print(f"[PolicyDecision] Failed to log decision: {e}")
 

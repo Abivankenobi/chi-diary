@@ -3,7 +3,7 @@ load_dotenv()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from backend.database import init_db
+from backend.database import init_db, check_db_health
 from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification, subjects, notebook
 
 app = FastAPI(
@@ -41,6 +41,11 @@ app.include_router(gamification.router)
 @app.get("/api/health")
 def health_check():
     return {"status": "ok", "service": "learnquest-python-backend"}
+
+@app.get("/health/db")
+@app.get("/api/health/db")
+def health_db():
+    return check_db_health()
 
 @app.get("/")
 def root():

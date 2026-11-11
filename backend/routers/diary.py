@@ -2,10 +2,11 @@ from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 import uuid
-from datetime import datetime
 from backend.auth_util import get_current_user
-from backend.database import get_db_connection
+from backend.database import SessionLocal
+from backend.models_orm import DiaryEntry
 from backend.gamification import record_study_activity
+from backend.utils import now_iso
 
 router = APIRouter(prefix="/api/diary", tags=["diary"])
 
@@ -23,11 +24,10 @@ def list_diary_entries(request: Request):
     if user['role'] != 'teen':
         raise HTTPException(status_code=403, detail="Diary is only accessible to teen account")
 
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM diary_entries WHERE userId = ? ORDER BY createdAt DESC", (user['id'],))
-    rows = [dict(r) for r in cur.fetchall()]
-    conn.close()
+    with SessionLocal() as db:
+        entries = db.query(DiaryEntry).filter_by(userId=user['id']).order_by(DiaryEntry.createdAt.desc()).all()
+        rows = [e.to_dict() for e in entries]
+
     return {"entries": rows}
 
 @router.post("")
@@ -39,21 +39,22 @@ def create_diary_entry(req: CreateDiaryRequest, request: Request):
     if not req.content or not req.content.strip():
         raise HTTPException(status_code=400, detail="Content cannot be empty")
 
-    conn = get_db_connection()
+    now = now_iso()
     entry_id = f"entry-{uuid.uuid4()}"
-    now = datetime.utcnow().isoformat() + "Z"
-    title = req.title.strip() if req.title and req.title.strip() else f"Journal Entry - {datetime.utcnow().strftime('%Y-%m-%d')}"
+    title = req.title.strip() if req.title and req.title.strip() else f"Journal Entry - {now[:10]}"
 
-    with conn:
-        conn.execute(
-            "INSERT INTO diary_entries (id, userId, title, content, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
-            (entry_id, user['id'], title, req.content.strip(), now, now)
+    with SessionLocal() as db:
+        entry = DiaryEntry(
+            id=entry_id,
+            userId=user['id'],
+            title=title,
+            content=req.content.strip(),
+            createdAt=now,
+            updatedAt=now
         )
-
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM diary_entries WHERE id = ?", (entry_id,))
-    entry = dict(cur.fetchone())
-    conn.close()
+        db.add(entry)
+        db.commit()
+        entry_dict = entry.to_dict()
 
     reward = record_study_activity(
         user_id=user['id'],
@@ -62,46 +63,38 @@ def create_diary_entry(req: CreateDiaryRequest, request: Request):
         minutes_spent=15
     )
 
-    return {"success": True, "entry": entry, "reward": reward}
+    return {"success": True, "entry": entry_dict, "reward": reward}
 
 @router.patch("/{entry_id}")
 def update_diary_entry(entry_id: str, req: UpdateDiaryRequest, request: Request):
     user = get_current_user(request)
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM diary_entries WHERE id = ? AND userId = ?", (entry_id, user['id']))
-    existing = cur.fetchone()
-    if not existing:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Entry not found or access denied")
+    now = now_iso()
 
-    now = datetime.utcnow().isoformat() + "Z"
-    new_title = req.title if req.title is not None else existing['title']
-    new_content = req.content if req.content is not None else existing['content']
+    with SessionLocal() as db:
+        entry = db.query(DiaryEntry).filter_by(id=entry_id, userId=user['id']).first()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Entry not found or access denied")
 
-    with conn:
-        conn.execute(
-            "UPDATE diary_entries SET title = ?, content = ?, updatedAt = ? WHERE id = ?",
-            (new_title, new_content, now, entry_id)
-        )
+        if req.title is not None:
+            entry.title = req.title.strip()
+        if req.content is not None:
+            entry.content = req.content.strip()
+        entry.updatedAt = now
+        db.commit()
+        entry_dict = entry.to_dict()
 
-    cur.execute("SELECT * FROM diary_entries WHERE id = ?", (entry_id,))
-    updated = dict(cur.fetchone())
-    conn.close()
-    return {"success": True, "entry": updated}
+    return {"success": True, "entry": entry_dict}
 
 @router.delete("/{entry_id}")
 def delete_diary_entry(entry_id: str, request: Request):
     user = get_current_user(request)
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM diary_entries WHERE id = ? AND userId = ?", (entry_id, user['id']))
-    existing = cur.fetchone()
-    if not existing:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Entry not found or access denied")
 
-    with conn:
-        conn.execute("DELETE FROM diary_entries WHERE id = ?", (entry_id,))
-    conn.close()
-    return {"success": True, "message": "Diary entry deleted"}
+    with SessionLocal() as db:
+        entry = db.query(DiaryEntry).filter_by(id=entry_id, userId=user['id']).first()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Entry not found or access denied")
+
+        db.delete(entry)
+        db.commit()
+
+    return {"success": True, "message": "Entry deleted"}
