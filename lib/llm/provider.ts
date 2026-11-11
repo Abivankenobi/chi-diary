@@ -35,9 +35,9 @@ export function getRuntimeLLMConfig() {
   const openaiEnv = process.env.OPENAI_API_KEY;
 
   if (customApiKey) {
-    return { provider: customProvider, hasKey: true, model: customProvider === 'gemini' ? 'gemini-2.0-flash' : 'gpt-4o-mini' };
+    return { provider: customProvider, hasKey: true, model: customProvider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o-mini' };
   } else if (geminiEnv) {
-    return { provider: 'gemini' as const, hasKey: true, model: 'gemini-2.0-flash' };
+    return { provider: 'gemini' as const, hasKey: true, model: 'gemini-2.5-flash' };
   } else if (openaiEnv) {
     return { provider: 'openai' as const, hasKey: true, model: 'gpt-4o-mini' };
   } else {
@@ -71,7 +71,7 @@ export async function callLLM(options: LLMCompletionOptions): Promise<LLMRespons
 }
 
 async function callGemini(options: LLMCompletionOptions, apiKey: string): Promise<LLMResponse> {
-  const model = 'gemini-2.0-flash';
+  const model = 'gemini-2.5-flash';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   // Convert messages to Gemini format
@@ -280,8 +280,25 @@ function callSimulator(options: LLMCompletionOptions): LLMResponse {
   }
 
   // 4. Default Conversational Simulation
+  const lowerUser = lastUserMsg.toLowerCase();
+  let text = `That's a thoughtful question to explore. When thinking about ${lastUserMsg.trim().slice(0, 40)}..., what aspect stands out most to you?`;
+
+  if (['hello', 'hi ', 'hey', 'greetings', 'morning'].some(g => lowerUser.includes(g))) {
+    text = "Hello! 🌿 Great to see you in your study space today. What subject or concept are you focusing on right now?";
+  } else if (lowerUser.includes('momentum')) {
+    text = "Momentum is essentially 'mass in motion' (p = m × v). It tells us how hard it is to stop a moving object. Think of a heavy train moving at 10 mph versus a light scooter at the same speed—which one requires more force to bring to a stop?";
+  } else if (['physics', 'velocity', 'force', 'energy', 'formula'].some(w => lowerUser.includes(w))) {
+    text = "Physics connects equations directly to real-world movement! Which specific concept or problem are you exploring right now? Let's take it one step at a time.";
+  } else if (['math', 'calculus', 'algebra', 'equation', 'derivative'].some(w => lowerUser.includes(w))) {
+    text = "Math is all about recognizing patterns and applying consistent rules. Where in the problem does it start feeling tricky? Let's isolate that step together.";
+  } else if (['revision', 'notebook', 'notes', 'pointer', 'summary'].some(w => lowerUser.includes(w))) {
+    text = "Active recall and spaced revision make a huge difference in long-term memory! Would you like to review the key pointers from your recent study session, or test yourself on the main definitions?";
+  } else if (['anxious', 'stress', 'worried', 'hard', 'stuck', 'overwhelmed', 'tired'].some(w => lowerUser.includes(w))) {
+    text = "Take a steady breath—it's completely natural to feel challenged when tackling difficult topics. You don't have to master it all in one sitting. What is one small piece we can clear up together right now?";
+  }
+
   return {
-    text: `That sounds like a meaningful reflection. When you look back at how that situation unfolded, what is one thing you felt proud of handling, and what would you want to try differently next time?`,
+    text,
     provider: 'simulator',
     model: 'simulated-companion-v1',
   };

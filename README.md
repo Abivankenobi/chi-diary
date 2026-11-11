@@ -42,7 +42,7 @@ The application investigates two core research questions:
   - Policy compilation, red-teaming attack generator, independent evaluator, mentor dialogue, and runtime enforcement pipeline.
   - Subject and Running Notebook engine (`backend/routers/subjects.py` and `backend/routers/notebook.py`).
   - Gamification and study hours engine (`backend/gamification.py` and `backend/routers/gamification.py`).
-  - Multi-provider LLM abstraction supporting Google Gemini API (`gemini-2.0-flash`), OpenAI API (`gpt-4o-mini`), and local simulation engine.
+  - Multi-provider LLM abstraction supporting Google Gemini API (`gemini-2.5-flash`), OpenAI API (`gpt-4o-mini`), and local simulation engine.
 - **Frontend (TypeScript / Next.js 16):** React 19, Tailwind CSS, App Router.
   - Next.js rewrites proxy `/api/*` directly to `http://127.0.0.1:8000/api/*`.
   - Running Notebook editor with Subjects 1–6 selector, Quick Revision drawer, AI Pointer Extractor, and session archive.

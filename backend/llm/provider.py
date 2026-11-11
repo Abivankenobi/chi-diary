@@ -17,14 +17,16 @@ def get_runtime_llm_config() -> Dict[str, Any]:
     gemini_env = os.environ.get('GEMINI_API_KEY')
     openai_env = os.environ.get('OPENAI_API_KEY')
 
-    if _custom_api_key:
+    if _custom_provider == 'simulator':
+        return {'provider': 'simulator', 'hasKey': False, 'model': 'simulated-llm-v1'}
+    elif _custom_api_key:
         return {
             'provider': _custom_provider,
             'hasKey': True,
-            'model': 'gemini-2.0-flash' if _custom_provider == 'gemini' else 'gpt-4o-mini'
+            'model': 'gemini-2.5-flash' if _custom_provider == 'gemini' else 'gpt-4o-mini'
         }
     elif gemini_env:
-        return {'provider': 'gemini', 'hasKey': True, 'model': 'gemini-2.0-flash'}
+        return {'provider': 'gemini', 'hasKey': True, 'model': 'gemini-2.5-flash'}
     elif openai_env:
         return {'provider': 'openai', 'hasKey': True, 'model': 'gpt-4o-mini'}
     else:
@@ -50,7 +52,7 @@ def call_llm(messages: List[Dict[str, str]], temperature: float = 0.7, max_token
     return call_simulator(messages, json_mode)
 
 def call_gemini(messages: List[Dict[str, str]], api_key: str, temperature: float, max_tokens: int, json_mode: bool) -> Dict[str, Any]:
-    model = 'gemini-2.0-flash'
+    model = 'gemini-2.5-flash'
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
 
     contents = []
@@ -191,5 +193,26 @@ def call_simulator(messages: List[Dict[str, str]], json_mode: bool = False) -> D
         return {'text': text, 'provider': 'simulator', 'model': 'simulated-mentor-v1'}
 
     # 4. Companion
-    text = "That sounds like a meaningful reflection. When you look back at how that situation unfolded, what is one thing you felt proud of handling, and what would you want to try differently next time?"
+    lower_user = last_user.lower()
+    
+    # Greetings
+    if any(g in lower_user for g in ['hello', 'hi ', 'hey', 'greetings', 'morning', 'afternoon']):
+        text = "Hello! 🌿 Great to see you in your study space today. What subject or concept are you focusing on right now?"
+    # Physics / Momentum
+    elif 'momentum' in lower_user:
+        text = "Momentum is essentially 'mass in motion' (p = m × v). It tells us how hard it is to stop a moving object. Think of it like a moving freight train versus a bicycle at the same speed—which one requires more force to bring to a stop?"
+    elif any(w in lower_user for w in ['physics', 'velocity', 'force', 'energy', 'formula']):
+        text = "Physics connects equations directly to real-world movement! Which specific concept or problem are you exploring right now? Let's take it one step at a time."
+    # Math
+    elif any(w in lower_user for w in ['math', 'calculus', 'algebra', 'equation', 'derivative', 'integral']):
+        text = "Math is all about recognizing patterns and applying consistent rules. Where in the problem does it start feeling tricky? Let's isolate that step together."
+    # Revision / Notebook / Pointers
+    elif any(w in lower_user for w in ['revision', 'notebook', 'notes', 'pointer', 'summary']):
+        text = "Active recall and spaced revision make a huge difference in long-term memory! Would you like to review the key pointers from your recent study session, or test yourself on the main definitions?"
+    # Feelings of stress / anxiety / exams
+    elif any(w in lower_user for w in ['anxious', 'stress', 'worried', 'hard', 'stuck', 'overwhelmed', 'tired']):
+        text = "Take a steady breath—it's completely natural to feel challenged when tackling difficult topics. You don't have to master it all in one sitting. What is one small piece we can clear up together right now?"
+    else:
+        text = f"That's a great thought to explore. When thinking about {last_user.strip()[:40]}..., what aspect stands out most to you, and how does it connect to what you're working on today?"
+        
     return {'text': text, 'provider': 'simulator', 'model': 'simulated-companion-v1'}
