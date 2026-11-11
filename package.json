@@ -3,11 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/dev.js",
+    "dev:next": "next dev",
+    "dev:py": "python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:py": "python -m pytest backend/tests"
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",

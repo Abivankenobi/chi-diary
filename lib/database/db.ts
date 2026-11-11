@@ -124,6 +124,73 @@ function initTables(db: Database.Database) {
       reasonCode TEXT NOT NULL,
       createdAt TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS study_schedules (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      startHour INTEGER NOT NULL DEFAULT 16,
+      startMinute INTEGER NOT NULL DEFAULT 0,
+      endHour INTEGER NOT NULL DEFAULT 19,
+      endMinute INTEGER NOT NULL DEFAULT 0,
+      activeDays TEXT NOT NULL DEFAULT '["mon","tue","wed","thu","fri"]',
+      studyGoalMinutes INTEGER NOT NULL DEFAULT 45,
+      bonusStarMultiplier INTEGER NOT NULL DEFAULT 2,
+      activeNowOverride INTEGER NOT NULL DEFAULT 1,
+      parentNote TEXT NOT NULL DEFAULT 'Mandated focus hours: complete homework reflections and practice.',
+      updatedAt TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS gamification_profiles (
+      userId TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      score INTEGER NOT NULL DEFAULT 120,
+      stars INTEGER NOT NULL DEFAULT 8,
+      currentStreak INTEGER NOT NULL DEFAULT 3,
+      longestStreak INTEGER NOT NULL DEFAULT 4,
+      lastStudyDate TEXT,
+      level INTEGER NOT NULL DEFAULT 2,
+      levelTitle TEXT NOT NULL DEFAULT 'Focus Explorer',
+      updatedAt TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS study_events (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      eventType TEXT NOT NULL,
+      duringStudyHours INTEGER NOT NULL DEFAULT 0,
+      starsEarned INTEGER NOT NULL DEFAULT 0,
+      scoreEarned INTEGER NOT NULL DEFAULT 0,
+      streakIncremented INTEGER NOT NULL DEFAULT 0,
+      details TEXT NOT NULL,
+      createdAt TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS study_subjects (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      subjectNumber INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      targetGoal TEXT NOT NULL,
+      color TEXT NOT NULL DEFAULT 'emerald',
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS notebook_entries (
+      id TEXT PRIMARY KEY,
+      userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      subjectId TEXT,
+      subjectNumber INTEGER NOT NULL DEFAULT 1,
+      subjectName TEXT NOT NULL,
+      sessionTitle TEXT NOT NULL,
+      keyPointers TEXT NOT NULL,
+      sessionNotes TEXT NOT NULL,
+      durationMinutes INTEGER NOT NULL DEFAULT 25,
+      duringStudyHours INTEGER NOT NULL DEFAULT 0,
+      starsEarned INTEGER NOT NULL DEFAULT 0,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
+    );
   `);
 }
 

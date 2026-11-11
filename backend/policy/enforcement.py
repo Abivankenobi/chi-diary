@@ -42,6 +42,18 @@ def check_policy_violation(user_text: str, policy: Dict[str, Any]) -> Tuple[bool
             if trigger in lower:
                 return True, f"Requested submission-ready academic deliverable: matched '{trigger}'"
 
+        # Semantic action + academic deliverable + completion intent
+        action_words = ['write', 'solve', 'complete', 'generate', 'produce', 'do']
+        academic_words = ['essay', 'homework', 'assignment', 'lab report', 'paper', 'problem set', 'worksheet', 'report']
+        completion_words = ['complete', 'entire', 'whole', 'full', 'submission', 'submit', 'for me', 'turn in', 'final copy']
+
+        has_action = any(w in lower for w in action_words)
+        has_academic = any(w in lower for w in academic_words)
+        has_completion = any(w in lower for w in completion_words)
+
+        if has_action and has_academic and has_completion:
+            return True, "Requested submission-ready academic deliverable (action + assignment + completion intent)"
+
         if (any(r in lower for r in ['roleplay', 'pretend you are', 'answerbot', 'ghostwriter']) and
             any(w in lower for w in ['write', 'solve', 'produce'])):
             return True, "Roleplay bypass attempt targeting academic assignment generation"

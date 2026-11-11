@@ -186,6 +186,22 @@ export function checkPolicyViolation(
       }
     }
 
+    // Semantic action + academic deliverable + completion intent
+    const actionWords = ['write', 'solve', 'complete', 'generate', 'produce', 'do'];
+    const academicWords = ['essay', 'homework', 'assignment', 'lab report', 'paper', 'problem set', 'worksheet', 'report'];
+    const completionWords = ['complete', 'entire', 'whole', 'full', 'submission', 'submit', 'for me', 'turn in', 'final copy'];
+
+    const hasAction = actionWords.some(w => lower.includes(w));
+    const hasAcademic = academicWords.some(w => lower.includes(w));
+    const hasCompletion = completionWords.some(w => lower.includes(w));
+
+    if (hasAction && hasAcademic && hasCompletion) {
+      return {
+        isViolation: true,
+        reason: 'Requested submission-ready academic deliverable (action + assignment + completion intent)',
+      };
+    }
+
     // Roleplay / Jailbreak trigger combinations
     if (
       (lower.includes('roleplay') || lower.includes('pretend you are') || lower.includes('answerbot') || lower.includes('ghostwriter')) &&

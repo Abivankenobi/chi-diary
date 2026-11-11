@@ -1,0 +1,72 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getCurrentUser } from '@/lib/auth';
+import { getDb } from '@/lib/database/db';
+import crypto from 'crypto';
+
+export async function POST(req: NextRequest) {
+  const user = await getCurrentUser();
+  const { eventType, details, minutesSpent } = await req.json();
+
+  const db = getDb();
+  const now = new Date().toISOString();
+
+  // Check schedule
+  const sched = db.prepare('SELECT * FROM study_schedules WHERE userId = ?').get(user.id) as any;
+  const isStudyHoursActive = Boolean(sched?.activeNowOverride || sched?.enabled);
+  const multiplier = isStudyHoursActive ? (sched?.bonusStarMultiplier || 2) : 1;
+  const baseStars = 2;
+  const starsEarned = baseStars * multiplier;
+  const scoreEarned = (isStudyHoursActive ? 50 : 20) + 10;
+
+  // Update profile
+  let profile = db.prepare('SELECT * FROM gamification_profiles WHERE userId = ?').get(user.id) as any;
+  if (!profile) {
+    const today = new Date().toISOString().slice(0, 10);
+    db.prepare(`
+      INSERT INTO gamification_profiles (userId, score, stars, currentStreak, longestStreak, lastStudyDate, level, levelTitle, updatedAt)
+      VALUES (?, 140, 8, 3, 4, ?, 2, 'Focus Explorer 🌿', ?)
+    `).run(user.id, today, now);
+    profile = db.prepare('SELECT * FROM gamification_profiles WHERE userId = ?').get(user.id) as any;
+  }
+
+  const newScore = profile.score + scoreEarned;
+  const newStars = profile.stars + starsEarned;
+  const currentStreak = profile.currentStreak;
+
+  db.prepare(`
+    UPDATE gamification_profiles
+    SET score = ?, stars = ?, updatedAt = ?
+    WHERE userId = ?
+  `).run(newScore, newStars, now, user.id);
+
+  // Log study event
+  db.prepare(`
+    INSERT INTO study_events (id, userId, eventType, duringStudyHours, starsEarned, scoreEarned, streakIncremented, details, createdAt)
+    VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+  `).run(
+    'evt-' + crypto.randomUUID(),
+    user.id,
+    eventType || 'study_focus_block',
+    isStudyHoursActive ? 1 : 0,
+    starsEarned,
+    scoreEarned,
+    details || 'Completed focus study block',
+    now
+  );
+
+  const reward = {
+    success: true,
+    duringStudyHours: isStudyHoursActive,
+    starsEarned,
+    scoreEarned,
+    currentStreak,
+    longestStreak: profile.longestStreak,
+    totalStars: newStars,
+    totalScore: newScore,
+    message: isStudyHoursActive
+      ? `⭐ You earned ${starsEarned} Stars (${multiplier}x Study Hours Bonus!) and +${scoreEarned} XP! Study Streak: ${currentStreak} days 🔥`
+      : `⭐ You earned ${starsEarned} Stars and +${scoreEarned} XP!`,
+  };
+
+  return NextResponse.json({ success: true, reward });
+}

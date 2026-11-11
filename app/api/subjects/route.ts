@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getCurrentUser } from '@/lib/auth';
+import { getDb } from '@/lib/database/db';
+
+export async function GET(req: NextRequest) {
+  const user = await getCurrentUser();
+  const searchParams = req.nextUrl.searchParams;
+  const targetUserId = (user.role === 'parent' && searchParams.get('userId')) || (user.role === 'parent' ? 'teen-1' : user.id);
+
+  const db = getDb();
+  const rows = db.prepare(
+    'SELECT * FROM study_subjects WHERE userId = ? ORDER BY subjectNumber ASC'
+  ).all(targetUserId);
+
+  return NextResponse.json({ subjects: rows });
+}
+
+export async function POST(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (user.role !== 'parent') {
+    return NextResponse.json({ error: 'Only parents can configure study subjects' }, { status: 403 });
+  }
+
+  const { subjects } = await req.json();
+  const searchParams = req.nextUrl.searchParams;
+  const targetUserId = searchParams.get('userId') || 'teen-1';
+
+  const db = getDb();
+  const now = new Date().toISOString();
+
+  const insertStmt = db.prepare(`
+    INSERT OR REPLACE INTO study_subjects (
+      id, userId, subjectNumber, name, targetGoal, color, createdAt, updatedAt
+    ) VALUES (?, ?, ?, ?, ?, ?, COALESCE((SELECT createdAt FROM study_subjects WHERE id = ?), ?), ?)
+  `);
+
+  const tx = db.transaction((subjs: any[]) => {
+    for (const subj of subjs) {
+      const sId = subj.id || `subj-${subj.subjectNumber}`;
+      insertStmt.run(
+        sId,
+        targetUserId,
+        subj.subjectNumber,
+        (subj.name || '').trim(),
+        (subj.targetGoal || '').trim(),
+        subj.color || 'emerald',
+        sId,
+        now,
+        now
+      );
+    }
+  });
+
+  tx(subjects || []);
+
+  const updated = db.prepare(
+    'SELECT * FROM study_subjects WHERE userId = ? ORDER BY subjectNumber ASC'
+  ).all(targetUserId);
+
+  return NextResponse.json({ success: true, subjects: updated });
+}

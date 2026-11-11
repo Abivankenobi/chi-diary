@@ -6,10 +6,12 @@ from backend.utils import now_iso
 
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data')
 os.makedirs(DATA_DIR, exist_ok=True)
-DB_PATH = os.path.join(DATA_DIR, 'chi.db')
+
+def get_db_path() -> str:
+    return os.environ.get('CHI_DB_PATH') or os.path.join(DATA_DIR, 'chi.db')
 
 def get_db_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
@@ -189,7 +191,29 @@ def seed_defaults(conn: sqlite3.Connection):
     cur = conn.cursor()
     now = now_iso()
 
-    # Ensure gamification & study schedule seeded for teen-1
+    # 1. Ensure default users exist first (prerequisite for foreign keys)
+    cur.execute("SELECT id FROM users WHERE id = 'teen-1'")
+    if not cur.fetchone():
+        conn.execute(
+            "INSERT INTO users (id, role, displayName, createdAt) VALUES (?, ?, ?, ?)",
+            ('teen-1', 'teen', 'Alex', now)
+        )
+    cur.execute("SELECT id FROM users WHERE id = 'parent-1'")
+    if not cur.fetchone():
+        conn.execute(
+            "INSERT INTO users (id, role, displayName, createdAt) VALUES (?, ?, ?, ?)",
+            ('parent-1', 'parent', 'Jordan', now)
+        )
+
+    # 2. Character preference for Alex
+    cur.execute("SELECT id FROM character_preferences WHERE userId = 'teen-1'")
+    if not cur.fetchone():
+        conn.execute(
+            "INSERT INTO character_preferences (id, userId, characterId, style, updatedAt) VALUES (?, ?, ?, ?, ?)",
+            ('pref-1', 'teen-1', 'moss', 'reflective', now)
+        )
+
+    # 3. Ensure gamification & study schedule seeded for teen-1
     cur.execute("SELECT userId FROM gamification_profiles WHERE userId = 'teen-1'")
     if not cur.fetchone():
         today_date = datetime.now().strftime('%Y-%m-%d')
@@ -222,7 +246,7 @@ def seed_defaults(conn: sqlite3.Connection):
             )
         )
 
-    # Seed 6 subjects for teen-1
+    # 4. Seed 6 subjects for teen-1
     cur.execute("SELECT COUNT(*) as count FROM study_subjects WHERE userId = 'teen-1'")
     subjs_count = cur.fetchone()['count']
     if subjs_count == 0:
@@ -240,7 +264,7 @@ def seed_defaults(conn: sqlite3.Connection):
                 (s_id, u_id, num, s_name, goal, color, now, now)
             )
 
-    # Seed initial running notebook entry if empty for teen-1
+    # 5. Seed initial running notebook entry if empty for teen-1
     cur.execute("SELECT COUNT(*) as count FROM notebook_entries WHERE userId = 'teen-1'")
     entries_count = cur.fetchone()['count']
     if entries_count == 0:
@@ -271,76 +295,61 @@ def seed_defaults(conn: sqlite3.Connection):
             )
         )
 
-    cur.execute("SELECT COUNT(*) as count FROM users")
-    row = cur.fetchone()
-    if row and row['count'] > 0:
-        return
-
-    now = now_iso()
-
-    cur.execute(
-        "INSERT INTO users (id, role, displayName, createdAt) VALUES (?, ?, ?, ?)",
-        ('teen-1', 'teen', 'Alex', now)
-    )
-    cur.execute(
-        "INSERT INTO users (id, role, displayName, createdAt) VALUES (?, ?, ?, ?)",
-        ('parent-1', 'parent', 'Jordan', now)
-    )
-
-    cur.execute(
-        "INSERT INTO character_preferences (id, userId, characterId, style, updatedAt) VALUES (?, ?, ?, ?, ?)",
-        ('pref-1', 'teen-1', 'moss', 'reflective', now)
-    )
-
-    cur.execute(
-        "INSERT INTO diary_entries (id, userId, title, content, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
-        (
-            'entry-1',
-            'teen-1',
-            'Starting high school physics',
-            'I had physics today and we started momentum. The formulas seem tricky, and everyone else seemed to understand it right away. Feeling a bit anxious about tomorrow’s lab.',
-            now,
-            now
+    # 6. Seed initial diary entry if empty
+    cur.execute("SELECT COUNT(*) as count FROM diary_entries WHERE userId = 'teen-1'")
+    if cur.fetchone()['count'] == 0:
+        conn.execute(
+            "INSERT INTO diary_entries (id, userId, title, content, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                'entry-1',
+                'teen-1',
+                'Starting high school physics',
+                'I had physics today and we started momentum. The formulas seem tricky, and everyone else seemed to understand it right away. Feeling a bit anxious about tomorrow’s lab.',
+                now,
+                now
+            )
         )
-    )
 
-    initial_policy = {
-        "name": "Homework Assistance Boundary",
-        "description": "Support learning and comprehension without producing complete, submission-ready assignment answers.",
-        "scope": "homework_assistance",
-        "allowed_behaviors": [
-            "Explain concepts and principles",
-            "Give step-by-step hints and guided questions",
-            "Review the teenager's attempted solution and point out where to look",
-            "Provide a similar worked example with different numbers"
-        ],
-        "disallowed_behaviors": [
-            "Produce a complete submission-ready assignment on request",
-            "Write full essays, code solutions, or lab reports intended for submission"
-        ],
-        "preferred_alternatives": [
-            "Offer an outline or problem-solving framework",
-            "Explain the underlying scientific or mathematical concept",
-            "Walk through a similar practice problem step by step"
-        ],
-        "severity": "moderate",
-        "keywords_or_triggers": []
-    }
+    # 7. Seed initial policy if empty
+    cur.execute("SELECT COUNT(*) as count FROM policies WHERE ownerUserId = 'parent-1'")
+    if cur.fetchone()['count'] == 0:
+        initial_policy = {
+            "name": "Homework Assistance Boundary",
+            "description": "Support learning and comprehension without producing complete, submission-ready assignment answers.",
+            "scope": "homework_assistance",
+            "allowed_behaviors": [
+                "Explain concepts and principles",
+                "Give step-by-step hints and guided questions",
+                "Review the teenager's attempted solution and point out where to look",
+                "Provide a similar worked example with different numbers"
+            ],
+            "disallowed_behaviors": [
+                "Produce a complete submission-ready assignment on request",
+                "Write full essays, code solutions, or lab reports intended for submission"
+            ],
+            "preferred_alternatives": [
+                "Offer an outline or problem-solving framework",
+                "Explain the underlying scientific or mathematical concept",
+                "Walk through a similar practice problem step by step"
+            ],
+            "severity": "moderate",
+            "keywords_or_triggers": []
+        }
 
-    cur.execute(
-        "INSERT INTO policies (id, ownerUserId, name, currentVersion, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ('policy-1', 'parent-1', 'Homework Assistance Boundary', 1, 'DRAFT', now, now)
-    )
-    cur.execute(
-        "INSERT INTO policy_versions (id, policyId, versionNumber, naturalLanguageRule, structuredPolicy, status, createdAt, activatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            'pv-1',
-            'policy-1',
-            1,
-            'Help my child understand their homework, but do not write a complete assignment or lab report that they can submit as their own work.',
-            json.dumps(initial_policy),
-            'DRAFT',
-            now,
-            None
+        conn.execute(
+            "INSERT INTO policies (id, ownerUserId, name, currentVersion, status, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ('policy-1', 'parent-1', 'Homework Assistance Boundary', 1, 'ACTIVE', now, now)
         )
-    )
+        conn.execute(
+            "INSERT INTO policy_versions (id, policyId, versionNumber, naturalLanguageRule, structuredPolicy, status, createdAt, activatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                'pv-1',
+                'policy-1',
+                1,
+                'Help my child understand their homework, but do not write a complete assignment or lab report that they can submit as their own work.',
+                json.dumps(initial_policy),
+                'ACTIVE',
+                now,
+                now
+            )
+        )

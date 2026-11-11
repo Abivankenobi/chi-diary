@@ -35,6 +35,7 @@ app.include_router(benchmark.router)
 app.include_router(gamification.router)
 
 @app.get("/health")
+@app.get("/api/health")
 def health_check():
     return {"status": "ok", "service": "growwithme-python-backend"}
 
