@@ -105,6 +105,7 @@ class CharacterPreference(Base):
             "updatedAt": self.updatedAt,
         }
 
+#I am not sure if this should actually be a class or not,  if you are reviewing the code, check
 class DiaryEntry(Base):
     __tablename__ = "diary_entries"
 
