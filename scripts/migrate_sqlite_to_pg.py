@@ -340,7 +340,7 @@ def migrate():
         if not pg_session.get(AppSetting, 'llm_config'):
             pg_session.add(AppSetting(
                 key='llm_config',
-                value={'provider': 'simulator', 'apiKey': None},
+                value={'provider': 'gemini', 'apiKey': None},
                 updatedAt="2026-11-12T00:00:00Z"
             ))
             pg_session.commit()

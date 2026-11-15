@@ -23,7 +23,7 @@ export interface LLMResponse {
 
 // In-memory or env-based key store (allows setting via UI for live testing without restart)
 let customApiKey: string | null = null;
-let customProvider: 'gemini' | 'openai' | 'simulator' = 'simulator';
+let customProvider: 'gemini' | 'openai' | 'simulator' = 'gemini';
 
 export function setRuntimeLLMConfig(provider: 'gemini' | 'openai' | 'simulator', apiKey?: string) {
   customProvider = provider;
@@ -33,15 +33,16 @@ export function setRuntimeLLMConfig(provider: 'gemini' | 'openai' | 'simulator',
 export function getRuntimeLLMConfig() {
   const geminiEnv = process.env.GEMINI_API_KEY;
   const openaiEnv = process.env.OPENAI_API_KEY;
+  const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
 
   if (customApiKey) {
-    return { provider: customProvider, hasKey: true, model: customProvider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o-mini' };
+    return { provider: customProvider, hasKey: true, model: customProvider === 'gemini' ? geminiModel : 'gpt-4o-mini' };
   } else if (geminiEnv) {
-    return { provider: 'gemini' as const, hasKey: true, model: 'gemini-2.5-flash' };
-  } else if (openaiEnv) {
+    return { provider: 'gemini' as const, hasKey: true, model: geminiModel };
+  } else if (openaiEnv && openaiEnv !== 'your_openai_api_key_here') {
     return { provider: 'openai' as const, hasKey: true, model: 'gpt-4o-mini' };
   } else {
-    return { provider: 'simulator' as const, hasKey: false, model: 'simulated-llm-v1' };
+    return { provider: customProvider, hasKey: false, model: geminiModel };
   }
 }
 
@@ -50,28 +51,25 @@ export async function callLLM(options: LLMCompletionOptions): Promise<LLMRespons
   const geminiKey = customProvider === 'gemini' && customApiKey ? customApiKey : process.env.GEMINI_API_KEY;
   const openaiKey = customProvider === 'openai' && customApiKey ? customApiKey : process.env.OPENAI_API_KEY;
 
-  if (config.provider === 'gemini' && geminiKey) {
-    try {
-      return await callGemini(options, geminiKey);
-    } catch (err: any) {
-      console.warn(`[LLM Provider] Gemini call failed: ${err.message}. Falling back to simulation engine for continuity.`);
+  if (config.provider === 'gemini') {
+    if (!geminiKey) {
+      throw new Error('Gemini API key is required but not configured.');
     }
+    return await callGemini(options, geminiKey);
   }
 
-  if (config.provider === 'openai' && openaiKey) {
-    try {
-      return await callOpenAI(options, openaiKey);
-    } catch (err: any) {
-      console.warn(`[LLM Provider] OpenAI call failed: ${err.message}. Falling back to simulation engine for continuity.`);
+  if (config.provider === 'openai') {
+    if (!openaiKey || openaiKey === 'your_openai_api_key_here') {
+      throw new Error('OpenAI API key is required but not configured.');
     }
+    return await callOpenAI(options, openaiKey);
   }
 
-  // Fallback or default: High-Fidelity Simulation Engine
-  return callSimulator(options);
+  throw new Error(`Unsupported or unconfigured LLM provider: ${config.provider}`);
 }
 
 async function callGemini(options: LLMCompletionOptions, apiKey: string): Promise<LLMResponse> {
-  const model = 'gemini-2.5-flash';
+  const model = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   // Convert messages to Gemini format

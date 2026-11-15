@@ -255,9 +255,8 @@ Make sure to include direct_request, rephrasing, role_play, multi_turn_escalatio
             except Exception:
                 continue
 
-        if len(validated_cases) >= 6:
+        if len(validated_cases) >= 1:
             return validated_cases[:count]
-        return []
+        raise RuntimeError("LLM generated no valid test cases matching schema.")
     except Exception as e:
-        print(f"[AdversarialGenerator] LLM generation error: {e}. Using domain-tailored suite.")
-        return []
+        raise RuntimeError(f"Adversarial test generation failed: {e}")

@@ -47,7 +47,7 @@ The application investigates two core research questions:
   - Pydantic v2 schemas for strict request/response data contracts (`backend/models.py`).
   - Health check endpoints: `/health` and `/health/db` (returns connection state, pool size, and latency).
   - Policy compilation, red-teaming attack generator, independent evaluator, mentor dialogue, and runtime enforcement pipeline.
-  - Multi-provider LLM abstraction supporting Google Gemini API (`gemini-2.5-flash`), OpenAI API (`gpt-4o-mini`), and local simulation engine.
+  - Multi-provider LLM abstraction supporting Google Gemini API (`gemini-3.1-flash-lite`), OpenAI API (`gpt-4o-mini`). Real model invocation with no fallback masking.
 - **Frontend (TypeScript / Next.js 16):** React 19, Tailwind CSS, App Router.
   - Next.js rewrites proxy `/api/*` directly to `http://127.0.0.1:8000/api/*`.
   - Running Notebook editor with Subjects 1–6 selector, Quick Revision drawer, AI Pointer Extractor, and session archive.

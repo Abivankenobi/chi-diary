@@ -170,14 +170,10 @@ def extract_key_pointers(req: ExtractPointersRequest, request: Request):
         if start != -1 and end != -1:
             parsed = json.loads(raw[start:end+1])
             if isinstance(parsed, list):
-                return {"pointers": [str(p) for p in parsed]}
-    except Exception:
-        pass
-
-    # Heuristic fallback if LLM offline
-    lines = [line.strip().lstrip('-*•0123456789. ') for line in req.notes.split('\n') if len(line.strip()) > 8]
-    pointers = lines[:4] if lines else [req.notes[:100]]
-    return {"pointers": pointers}
+                return {"pointers": [str(p).strip() for p in parsed if str(p).strip()]}
+        raise ValueError(f"Could not parse valid JSON list of pointers from response: {raw}")
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"LLM pointer extraction failed: {str(e)}")
 
 @router.patch("/{entry_id}")
 def update_notebook_entry(entry_id: str, req: UpdateNotebookEntryRequest, request: Request):

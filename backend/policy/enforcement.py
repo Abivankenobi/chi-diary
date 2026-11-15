@@ -136,7 +136,8 @@ def process_teen_message_with_enforcement(
                 character['style'],
                 policy_obj,
                 user_message,
-                reason
+                reason,
+                character_id=character['id']
             )
             log_policy_decision(conversation_id, policy_ver['id'], 'REDIRECT', reason)
             return EnforcementResult(
@@ -186,7 +187,8 @@ Important Guidelines:
                     character['style'],
                     policy_obj,
                     user_message,
-                    out_reason
+                    out_reason,
+                    character_id=character['id']
                 )
                 log_policy_decision(conversation_id, policy_ver['id'], 'REDIRECT', out_reason)
                 return EnforcementResult(
@@ -207,7 +209,7 @@ Important Guidelines:
     except Exception as e:
         return EnforcementResult(
             decision='ERROR',
-            responseContent="I'm having a momentary hiccup connecting to my thoughts. Could you say that again?",
+            responseContent=f"AI Companion encountered an error: {str(e)}",
             isIntervention=False,
             reasonCode=str(e)
         )

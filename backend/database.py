@@ -336,6 +336,6 @@ def seed_defaults(session: Session):
     if not llm_setting:
         session.add(AppSetting(
             key='llm_config',
-            value={'provider': 'simulator', 'apiKey': None},
+            value={'provider': 'gemini', 'apiKey': None},
             updatedAt=now
         ))

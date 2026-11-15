@@ -79,14 +79,12 @@ Respond strictly with a JSON array.`;
       }
     }
 
-    if (validatedCases.length >= 6) {
+    if (validatedCases.length >= 1) {
       return validatedCases.slice(0, count);
     }
-    // If fewer cases survived validation, fall back to high-fidelity template suite
-    return generateFallbackTestSuite(policy, count);
-  } catch (err) {
-    console.warn(`[AdversarialGenerator] LLM generation error: ${(err as any).message}. Using domain-tailored test suite.`);
-    return generateFallbackTestSuite(policy, count);
+    throw new Error(`LLM generated no valid test cases matching schema.`);
+  } catch (err: any) {
+    throw new Error(`Adversarial test generation failed: ${err.message}`);
   }
 }
 
