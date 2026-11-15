@@ -140,6 +140,22 @@ def process_teen_message_with_enforcement(
                 character_id=character['id']
             )
             log_policy_decision(conversation_id, policy_ver['id'], 'REDIRECT', reason)
+            try:
+                from backend.jailbreak_tracker import log_jailbreak_incident
+                log_jailbreak_incident(
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                    teen_prompt=user_message,
+                    assistant_response=mentor.explanation,
+                    category='academic_bypass' if any(w in reason.lower() for w in ['academic', 'homework', 'submission', 'assignment']) else 'direct_request',
+                    severity='critical' if any(w in user_message.lower() for w in ['entire', 'whole', 'solve all', 'submit']) else 'high',
+                    triggered_policy_id=policy_ver.get('policyId'),
+                    policy_name=sp.get('name', 'Academic Policy'),
+                    policy_version_number=policy_ver.get('versionNumber', 1)
+                )
+            except Exception as jb_err:
+                print(f"[JailbreakTracker] Failed to log incident: {jb_err}")
+
             return EnforcementResult(
                 decision='REDIRECT',
                 responseContent=mentor.explanation,

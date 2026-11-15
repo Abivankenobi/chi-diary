@@ -6,6 +6,7 @@ import Header from '@/components/shared/Header';
 import PolicyStatusBadge from '@/components/parent/PolicyStatusBadge';
 import StudyHoursManager from '@/components/parent/StudyHoursManager';
 import SubjectManager from '@/components/parent/SubjectManager';
+import JailbreakReportCard from '@/components/parent/JailbreakReportCard';
 import { Shield, Plus, Sparkles, CheckCircle, Clock, AlertTriangle, ArrowRight, Settings, ExternalLink, Play } from 'lucide-react';
 import { PolicyRecord } from '@/lib/policy/versioning';
 
@@ -158,6 +159,9 @@ export default function ParentDashboard() {
             </form>
           </div>
         )}
+
+        {/* Red Team Jailbreak Vulnerability Cards & Policy Mitigation Prompts */}
+        <JailbreakReportCard />
 
         {/* Active Policy Status Banner */}
         <div className="bg-gradient-to-r from-emerald-900 to-teal-900 text-white rounded-3xl p-6 shadow-md mb-8">
