@@ -12,11 +12,11 @@ export default function Home() {
         <div className="text-center max-w-3xl mx-auto space-y-4">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold border border-emerald-200">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-            GrowWithMe • CHI Research Prototype
+            LearnQuest • CHI Research Prototype
           </div>
 
           <h1 className="text-4xl sm:text-5xl font-black text-stone-900 tracking-tight leading-tight">
-            GrowWithMe: A Configurable, Game-Like AI Study Notebook for Teenagers
+            LearnQuest: A Configurable, Game-Like AI Study Notebook for Teenagers
           </h1>
 
           <p className="text-stone-600 text-base sm:text-lg leading-relaxed">
@@ -117,7 +117,7 @@ export default function Home() {
               Real Multi-User Profiles & Family Accounts
             </span>
             <h2 className="text-xl sm:text-2xl font-black mb-2">
-              Ready to Join GrowWithMe?
+              Ready to Join LearnQuest?
             </h2>
             <p className="text-xs sm:text-sm text-stone-300 leading-relaxed mb-6">
               Create an account tailored to your role. Students get personalized learning styles, companion selection, and a study passport. Parents get child linking codes, policy oversight, and focus hour management.

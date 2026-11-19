@@ -3,12 +3,12 @@ load_dotenv()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from backend.database import init_db
-from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification, subjects, notebook
+from backend.database import init_db, check_db_health
+from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification, subjects, notebook, learning_journey, scaffold, parent_jailbreaks
 
 app = FastAPI(
-    title="GrowWithMe Backend",
-    description="Python FastAPI backend for GrowWithMe - Configurable, Game-Like AI Study Notebook with Adversarial Policy Validation and Gamified Study Hours",
+    title="LearnQuest Backend",
+    description="Python FastAPI backend for LearnQuest - Configurable, Game-Like AI Study Notebook with Adversarial Policy Validation and Gamified Study Hours",
     version="1.0.0"
 )
 
@@ -36,15 +36,23 @@ app.include_router(validation.router)
 app.include_router(settings.router)
 app.include_router(benchmark.router)
 app.include_router(gamification.router)
+app.include_router(learning_journey.router)
+app.include_router(scaffold.router)
+app.include_router(parent_jailbreaks.router)
 
 @app.get("/health")
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "service": "growwithme-python-backend"}
+    return {"status": "ok", "service": "learnquest-python-backend"}
+
+@app.get("/health/db")
+@app.get("/api/health/db")
+def health_db():
+    return check_db_health()
 
 @app.get("/")
 def root():
-    return {"message": "GrowWithMe Python FastAPI Backend is running."}
+    return {"message": "LearnQuest Python FastAPI Backend is running."}
 
 if __name__ == "__main__":
     import uvicorn

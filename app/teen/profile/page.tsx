@@ -413,7 +413,7 @@ export default function TeenProfilePage() {
                   required
                   value={familyCode}
                   onChange={(e) => setFamilyCode(e.target.value)}
-                  placeholder="e.g. GROW-742"
+                  placeholder="e.g. QUEST-742"
                   className="flex-1 px-3.5 py-2 border border-stone-300 rounded-xl text-stone-900 text-sm uppercase tracking-wider focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
                 <button

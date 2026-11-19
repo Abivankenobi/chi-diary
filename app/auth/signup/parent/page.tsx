@@ -78,7 +78,7 @@ export default function ParentSignupPage() {
           <span className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-600 to-amber-400 flex items-center justify-center text-white shadow-md shadow-amber-500/20 group-hover:scale-105 transition-transform">
             <Shield className="w-5 h-5" />
           </span>
-          <span className="font-black text-xl text-stone-900 tracking-tight">GrowWithMe</span>
+          <span className="font-black text-xl text-stone-900 tracking-tight">LearnQuest</span>
         </Link>
         <h1 className="text-2xl sm:text-3xl font-black text-stone-900">Guardian Sign Up & Setup</h1>
         <p className="mt-1 text-sm text-stone-600">

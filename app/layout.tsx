@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "GrowWithMe - A Configurable AI Diary & Study Companion for Teenagers",
-  description: "Personalized, game-like AI diary with parent-configurable boundaries, mandated study hours, and gamified star and streak rewards.",
+  title: "LearnQuest - A Configurable AI Study Notebook & Companion for Teenagers",
+  description: "Personalized, game-like AI Study Notebook with parent-configurable boundaries, mandated study hours, and gamified star and streak rewards.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

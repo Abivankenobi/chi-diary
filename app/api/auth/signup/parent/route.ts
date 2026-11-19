@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
     }
 
     const parentId = `parent-${crypto.randomBytes(4).toString('hex')}`;
-    const familyCode = `GROW-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const familyCode = `QUEST-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const pwHash = hashPassword(password);
     const now = new Date().toISOString();
 

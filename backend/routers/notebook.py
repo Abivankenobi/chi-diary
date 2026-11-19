@@ -4,7 +4,8 @@ from typing import Optional, List, Dict, Any
 import uuid
 import json
 from backend.auth_util import get_current_user
-from backend.database import get_db_connection
+from backend.database import SessionLocal
+from backend.models_orm import NotebookEntry
 from backend.utils import now_iso
 from backend.gamification import record_study_activity, is_currently_study_hours
 from backend.llm.provider import call_llm
@@ -29,68 +30,53 @@ class ExtractPointersRequest(BaseModel):
     notes: str
     subjectName: Optional[str] = None
 
+def parse_pointers(val: Any) -> List[str]:
+    if isinstance(val, list):
+        return [str(p) for p in val]
+    if isinstance(val, str):
+        try:
+            parsed = json.loads(val)
+            if isinstance(parsed, list):
+                return [str(p) for p in parsed]
+        except Exception:
+            return [val]
+    return []
+
 @router.get("")
 def list_notebook_entries(request: Request, subjectId: Optional[str] = None, limit: Optional[int] = 50):
     user = get_current_user(request)
-    conn = get_db_connection()
-    cur = conn.cursor()
 
-    if subjectId:
-        cur.execute(
-            """SELECT * FROM notebook_entries
-            WHERE userId = ? AND (subjectId = ? OR subjectNumber = ?)
-            ORDER BY createdAt DESC LIMIT ?""",
-            (user['id'], subjectId, int(subjectId) if subjectId.isdigit() else -1, limit)
-        )
-    else:
-        cur.execute(
-            "SELECT * FROM notebook_entries WHERE userId = ? ORDER BY createdAt DESC LIMIT ?",
-            (user['id'], limit)
-        )
+    with SessionLocal() as db:
+        query = db.query(NotebookEntry).filter_by(userId=user['id'])
+        if subjectId:
+            num = int(subjectId) if subjectId.isdigit() else -1
+            query = query.filter((NotebookEntry.subjectId == subjectId) | (NotebookEntry.subjectNumber == num))
+        entries = query.order_by(NotebookEntry.createdAt.desc()).limit(limit or 50).all()
+        rows = []
+        for e in entries:
+            d = e.to_dict()
+            d['keyPointers'] = parse_pointers(d['keyPointers'])
+            rows.append(d)
 
-    rows = []
-    for r in cur.fetchall():
-        d = dict(r)
-        try:
-            d['keyPointers'] = json.loads(d['keyPointers']) if isinstance(d['keyPointers'], str) else d['keyPointers']
-        except Exception:
-            d['keyPointers'] = [d['keyPointers']]
-        rows.append(d)
-
-    conn.close()
     return {"entries": rows}
 
 @router.get("/revision")
 def get_revision_pointers(request: Request, subjectId: Optional[str] = None, subjectNumber: Optional[int] = None):
     """Retrieves the main pointers from the most recent study session on this subject for quick revision."""
     user = get_current_user(request)
-    conn = get_db_connection()
-    cur = conn.cursor()
 
-    if subjectId or subjectNumber:
-        cur.execute(
-            """SELECT * FROM notebook_entries
-            WHERE userId = ? AND (subjectId = ? OR subjectNumber = ?)
-            ORDER BY createdAt DESC LIMIT 1""",
-            (user['id'], subjectId or '', subjectNumber or -1)
-        )
-    else:
-        cur.execute(
-            "SELECT * FROM notebook_entries WHERE userId = ? ORDER BY createdAt DESC LIMIT 1",
-            (user['id'],)
-        )
+    with SessionLocal() as db:
+        query = db.query(NotebookEntry).filter_by(userId=user['id'])
+        if subjectId or subjectNumber:
+            num = subjectNumber or (int(subjectId) if subjectId and subjectId.isdigit() else -1)
+            query = query.filter((NotebookEntry.subjectId == (subjectId or '')) | (NotebookEntry.subjectNumber == num))
+        entry = query.order_by(NotebookEntry.createdAt.desc()).first()
 
-    row = cur.fetchone()
-    conn.close()
+        if not entry:
+            return {"success": True, "revision": None}
 
-    if not row:
-        return {"success": True, "revision": None}
-
-    d = dict(row)
-    try:
-        d['keyPointers'] = json.loads(d['keyPointers']) if isinstance(d['keyPointers'], str) else d['keyPointers']
-    except Exception:
-        d['keyPointers'] = [d['keyPointers']]
+        d = entry.to_dict()
+        d['keyPointers'] = parse_pointers(d['keyPointers'])
 
     return {
         "success": True,
@@ -115,13 +101,10 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
     if not req.sessionTitle.strip():
         raise HTTPException(status_code=400, detail="Session title is required")
 
-    # Clean pointers
     clean_pointers = [p.strip() for p in req.keyPointers if p and p.strip()]
     if not clean_pointers:
-        # Default placeholder pointer if none provided
         clean_pointers = ["Completed focused study and practice session."]
 
-    conn = get_db_connection()
     entry_id = f"note-{uuid.uuid4()}"
     now = now_iso()
 
@@ -130,34 +113,26 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
     multiplier = sched.get('bonusStarMultiplier', 2) if is_active else 1
     stars_awarded = 2 * multiplier
 
-    with conn:
-        conn.execute(
-            """INSERT INTO notebook_entries (
-                id, userId, subjectId, subjectNumber, subjectName, sessionTitle,
-                keyPointers, sessionNotes, durationMinutes, duringStudyHours, starsEarned, createdAt, updatedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                entry_id,
-                user['id'],
-                req.subjectId or f"subj-{req.subjectNumber}",
-                req.subjectNumber,
-                req.subjectName.strip(),
-                req.sessionTitle.strip(),
-                json.dumps(clean_pointers),
-                req.sessionNotes.strip(),
-                req.durationMinutes or 25,
-                1 if is_active else 0,
-                stars_awarded,
-                now,
-                now
-            )
+    with SessionLocal() as db:
+        entry = NotebookEntry(
+            id=entry_id,
+            userId=user['id'],
+            subjectId=req.subjectId or f"subj-{req.subjectNumber}",
+            subjectNumber=req.subjectNumber,
+            subjectName=req.subjectName.strip(),
+            sessionTitle=req.sessionTitle.strip(),
+            keyPointers=json.dumps(clean_pointers),
+            sessionNotes=req.sessionNotes.strip(),
+            durationMinutes=req.durationMinutes or 25,
+            duringStudyHours=1 if is_active else 0,
+            starsEarned=stars_awarded,
+            createdAt=now,
+            updatedAt=now
         )
-
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM notebook_entries WHERE id = ?", (entry_id,))
-    entry = dict(cur.fetchone())
-    entry['keyPointers'] = clean_pointers
-    conn.close()
+        db.add(entry)
+        db.commit()
+        entry_dict = entry.to_dict()
+        entry_dict['keyPointers'] = clean_pointers
 
     # Record gamification activity for study hours and daily streaks
     reward = record_study_activity(
@@ -167,7 +142,7 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
         minutes_spent=req.durationMinutes or 25
     )
 
-    return {"success": True, "entry": entry, "reward": reward}
+    return {"success": True, "entry": entry_dict, "reward": reward}
 
 @router.post("/extract-pointers")
 def extract_key_pointers(req: ExtractPointersRequest, request: Request):
@@ -189,64 +164,51 @@ def extract_key_pointers(req: ExtractPointersRequest, request: Request):
             {"role": "user", "content": user_prompt}
         ]
         resp = call_llm(messages, temperature=0.2, json_mode=True)
-        raw = resp.get("content", "")
+        raw = resp.get("text", "") or resp.get("content", "")
         start = raw.find('[')
         end = raw.rfind(']')
         if start != -1 and end != -1:
             parsed = json.loads(raw[start:end+1])
             if isinstance(parsed, list):
-                return {"pointers": [str(p) for p in parsed]}
-    except Exception:
-        pass
-
-    # Heuristic fallback if LLM offline
-    lines = [line.strip().lstrip('-*•0123456789. ') for line in req.notes.split('\n') if len(line.strip()) > 8]
-    pointers = lines[:4] if lines else [req.notes[:100]]
-    return {"pointers": pointers}
+                return {"pointers": [str(p).strip() for p in parsed if str(p).strip()]}
+        raise ValueError(f"Could not parse valid JSON list of pointers from response: {raw}")
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"LLM pointer extraction failed: {str(e)}")
 
 @router.patch("/{entry_id}")
 def update_notebook_entry(entry_id: str, req: UpdateNotebookEntryRequest, request: Request):
     user = get_current_user(request)
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM notebook_entries WHERE id = ? AND userId = ?", (entry_id, user['id']))
-    existing = cur.fetchone()
-    if not existing:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Notebook entry not found")
-
     now = now_iso()
-    new_title = req.sessionTitle if req.sessionTitle is not None else existing['sessionTitle']
-    new_notes = req.sessionNotes if req.sessionNotes is not None else existing['sessionNotes']
-    new_pointers = json.dumps(req.keyPointers) if req.keyPointers is not None else existing['keyPointers']
 
-    with conn:
-        conn.execute(
-            "UPDATE notebook_entries SET sessionTitle = ?, sessionNotes = ?, keyPointers = ?, updatedAt = ? WHERE id = ?",
-            (new_title, new_notes, new_pointers, now, entry_id)
-        )
+    with SessionLocal() as db:
+        entry = db.query(NotebookEntry).filter_by(id=entry_id, userId=user['id']).first()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Notebook entry not found")
 
-    cur.execute("SELECT * FROM notebook_entries WHERE id = ?", (entry_id,))
-    updated = dict(cur.fetchone())
-    try:
-        updated['keyPointers'] = json.loads(updated['keyPointers'])
-    except Exception:
-        pass
-    conn.close()
-    return {"success": True, "entry": updated}
+        if req.sessionTitle is not None:
+            entry.sessionTitle = req.sessionTitle.strip()
+        if req.sessionNotes is not None:
+            entry.sessionNotes = req.sessionNotes.strip()
+        if req.keyPointers is not None:
+            entry.keyPointers = json.dumps(req.keyPointers)
+        entry.updatedAt = now
+        db.commit()
+
+        entry_dict = entry.to_dict()
+        entry_dict['keyPointers'] = parse_pointers(entry_dict['keyPointers'])
+
+    return {"success": True, "entry": entry_dict}
 
 @router.delete("/{entry_id}")
 def delete_notebook_entry(entry_id: str, request: Request):
     user = get_current_user(request)
-    conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM notebook_entries WHERE id = ? AND userId = ?", (entry_id, user['id']))
-    existing = cur.fetchone()
-    if not existing:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Notebook entry not found")
 
-    with conn:
-        conn.execute("DELETE FROM notebook_entries WHERE id = ?", (entry_id,))
-    conn.close()
+    with SessionLocal() as db:
+        entry = db.query(NotebookEntry).filter_by(id=entry_id, userId=user['id']).first()
+        if not entry:
+            raise HTTPException(status_code=404, detail="Notebook entry not found")
+
+        db.delete(entry)
+        db.commit()
+
     return {"success": True, "message": "Notebook entry deleted"}

@@ -7,7 +7,7 @@ import socket
 import urllib.request
 
 print("=" * 60)
-print("  Starting GrowWithMe: AI Study Notebook & Policy Engine")
+print("  Starting LearnQuest: AI Study Notebook & Policy Engine")
 print("=" * 60)
 
 def is_port_in_use(port: int) -> bool:
@@ -69,12 +69,10 @@ frontend_proc = subprocess.Popen(
 )
 print(f"⚛️ [Frontend] Next.js starting on http://localhost:3000 (Proxying /api -> http://127.0.0.1:{backend_port})")
 
-def shutdown(sig=None, frame=None):
-    print("\n🛑 Shutting down GrowWithMe services...")
-    if backend_proc and backend_proc.poll() is None:
-        backend_proc.terminate()
-    if frontend_proc and frontend_proc.poll() is None:
-        frontend_proc.terminate()
+def shutdown(sig, frame):
+    print("\n🛑 Shutting down LearnQuest services...")
+    backend_proc.terminate()
+    frontend_proc.terminate()
     sys.exit(0)
 
 signal.signal(signal.SIGINT, shutdown)

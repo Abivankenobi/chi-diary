@@ -280,13 +280,13 @@ function seedDefaults(db: Database.Database) {
     db.prepare(`
       INSERT INTO users (id, role, displayName, email, passwordHash, avatar, familyCode, createdAt, updatedAt)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run('parent-1', 'parent', 'Jordan', 'jordan@growwithme.local', defaultPwHash, '🛡️', 'GROW-742', now, now);
+    `).run('parent-1', 'parent', 'Jordan', 'jordan@learnquest.local', defaultPwHash, '🛡️', 'QUEST-742', now, now);
   } else {
     db.prepare(`
       UPDATE users SET 
-        email = COALESCE(email, 'jordan@growwithme.local'),
+        email = COALESCE(email, 'jordan@learnquest.local'),
         passwordHash = COALESCE(passwordHash, ?),
-        familyCode = COALESCE(familyCode, 'GROW-742'),
+        familyCode = COALESCE(familyCode, 'QUEST-742'),
         avatar = COALESCE(avatar, '🛡️'),
         updatedAt = COALESCE(updatedAt, ?)
       WHERE id = 'parent-1'
@@ -298,14 +298,14 @@ function seedDefaults(db: Database.Database) {
     db.prepare(`
       INSERT INTO users (id, role, displayName, email, passwordHash, avatar, parentId, familyCode, gradeLevel, learningStyle, studyGoal, createdAt, updatedAt)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run('teen-1', 'teen', 'Alex', 'alex@growwithme.local', defaultPwHash, '🌱', 'parent-1', 'GROW-742', 'Grade 9', 'Visual & Reflective', 'Master high school fundamentals', now, now);
+    `).run('teen-1', 'teen', 'Alex', 'alex@learnquest.local', defaultPwHash, '🌱', 'parent-1', 'QUEST-742', 'Grade 9', 'Visual & Reflective', 'Master high school fundamentals', now, now);
   } else {
     db.prepare(`
       UPDATE users SET 
-        email = COALESCE(email, 'alex@growwithme.local'),
+        email = COALESCE(email, 'alex@learnquest.local'),
         passwordHash = COALESCE(passwordHash, ?),
         parentId = COALESCE(parentId, 'parent-1'),
-        familyCode = COALESCE(familyCode, 'GROW-742'),
+        familyCode = COALESCE(familyCode, 'QUEST-742'),
         avatar = COALESCE(avatar, '🌱'),
         gradeLevel = COALESCE(gradeLevel, 'Grade 9'),
         learningStyle = COALESCE(learningStyle, 'Visual & Reflective'),

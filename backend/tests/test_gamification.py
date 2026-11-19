@@ -1,6 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
-from backend.database import init_db, get_db_connection
+from backend.database import init_db
 from backend.main import app
 from backend.gamification import (
     calculate_level,

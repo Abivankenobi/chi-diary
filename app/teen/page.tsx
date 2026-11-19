@@ -6,6 +6,10 @@ import CharacterSelector from '@/components/teen/CharacterSelector';
 import RunningNotebook from '@/components/teen/RunningNotebook';
 import ChatPanel from '@/components/teen/ChatPanel';
 import StudyGamificationHUD from '@/components/teen/StudyGamificationHUD';
+import LearningJourneyCard from '@/components/teen/LearningJourneyCard';
+import ScaffoldHintSystem from '@/components/teen/ScaffoldHintSystem';
+import SourceQuizWidget from '@/components/teen/SourceQuizWidget';
+import ProbabilisticPromptBanner from '@/components/teen/ProbabilisticPromptBanner';
 import { BookOpen, MessageSquare, Sparkles, ShieldCheck } from 'lucide-react';
 
 export default function TeenPage() {
@@ -50,11 +54,23 @@ export default function TeenPage() {
       <Header />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Proactive Ramp-Down Learning Prompts (Probabilistic Engine) */}
+        <ProbabilisticPromptBanner />
+
         {/* Teen Onboarding & Persona Selection */}
         <CharacterSelector
           selectedCharacterId={characterId}
           onSelectCharacter={handleSelectCharacter}
         />
+
+        {/* Unified Learning Journey Engine (Level, XP, Quests, Weekly Consistency, Progression Paths) */}
+        <LearningJourneyCard />
+
+        {/* 3-Layer Progressive Scaffold Hint System */}
+        <ScaffoldHintSystem />
+
+        {/* Source-Linked Knowledge Check (Send Student Back to Source) */}
+        <SourceQuizWidget />
 
         {/* Gamified Study Hours & Streaks HUD */}
         <StudyGamificationHUD />

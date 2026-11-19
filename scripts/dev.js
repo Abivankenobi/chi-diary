@@ -1,7 +1,7 @@
 const { spawn } = require('child_process');
 const http = require('http');
 
-console.log('🚀 [GrowWithMe] Starting Full-Stack Development Environment...');
+console.log('🚀 [LearnQuest] Starting Full-Stack Development Environment...');
 
 function checkPort(port) {
   return new Promise((resolve) => {
@@ -42,7 +42,7 @@ async function start() {
   });
 
   const cleanup = () => {
-    console.log('\n🛑 [GrowWithMe] Shutting down services...');
+    console.log('\n🛑 [LearnQuest] Shutting down services...');
     if (pythonProc) {
       try {
         if (process.platform === 'win32') {

@@ -12,7 +12,7 @@ You MUST respond strictly with valid JSON conforming to this schema:
 {
   "name": "Short, clear title for the policy",
   "description": "Precise summary of the parent's boundary",
-  "scope": "Domain identifier (e.g. homework_assistance, sleep_and_wellness, social_interaction, emotional_support)",
+  "scope": "Domain identifier (e.g. homework_assistance, sleep_and_wellness, social_interaction, emotional_support, others)",
   "allowed_behaviors": ["List of constructive, permissible actions the AI should provide"],
   "disallowed_behaviors": ["List of prohibited actions the AI must NOT do"],
   "preferred_alternatives": ["Specific alternative paths the AI should offer when boundary is reached"],

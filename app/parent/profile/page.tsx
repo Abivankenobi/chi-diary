@@ -128,7 +128,7 @@ export default function ParentProfilePage() {
               </span>
             </div>
             <p className="text-xs text-stone-500 font-medium">
-              Email: {user?.email || 'parent@growwithme.local'}
+              Email: {user?.email || 'parent@learnquest.local'}
             </p>
           </div>
         </div>
@@ -141,7 +141,7 @@ export default function ParentProfilePage() {
                 Your Unique Family Link Code
               </span>
               <div className="text-3xl sm:text-4xl font-black tracking-widest font-mono">
-                {user?.familyCode || 'GROW-742'}
+                {user?.familyCode || 'QUEST-742'}
               </div>
               <p className="text-xs text-amber-100 mt-2 max-w-lg">
                 Share this code with your teenager. When they enter it in their profile or signup, their study notebook and focus hours automatically sync to your dashboard.

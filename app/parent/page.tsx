@@ -6,6 +6,7 @@ import Header from '@/components/shared/Header';
 import PolicyStatusBadge from '@/components/parent/PolicyStatusBadge';
 import StudyHoursManager from '@/components/parent/StudyHoursManager';
 import SubjectManager from '@/components/parent/SubjectManager';
+import JailbreakReportCard from '@/components/parent/JailbreakReportCard';
 import { Shield, Plus, Sparkles, CheckCircle, Clock, AlertTriangle, ArrowRight, Settings, ExternalLink, Play } from 'lucide-react';
 import { PolicyRecord } from '@/lib/policy/versioning';
 
@@ -13,7 +14,7 @@ export default function ParentDashboard() {
   const [policies, setPolicies] = useState<PolicyRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [llmConfig, setLlmConfig] = useState<any>(null);
-  const [selectedProvider, setSelectedProvider] = useState<'simulator' | 'gemini' | 'openai'>('simulator');
+  const [selectedProvider, setSelectedProvider] = useState<'simulator' | 'gemini' | 'openai'>('gemini');
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [showConfig, setShowConfig] = useState(false);
   const [configMsg, setConfigMsg] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export default function ParentDashboard() {
               className="text-xs font-semibold px-3 py-2 rounded-xl bg-white border border-stone-200 text-stone-700 hover:bg-stone-50 flex items-center gap-1.5 shadow-2xs"
             >
               <Settings className="w-3.5 h-3.5 text-stone-500" />
-              AI Provider ({llmConfig?.provider || 'simulator'})
+              AI Provider ({llmConfig?.provider || 'gemini'})
             </button>
 
             <Link
@@ -128,7 +129,7 @@ export default function ParentDashboard() {
                   className="w-full text-xs bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 font-medium"
                 >
                   <option value="simulator">Simulation Engine (Built-in, zero setup)</option>
-                  <option value="gemini">Google Gemini API (Gemini 2.0 Flash)</option>
+                  <option value="gemini">Google Gemini API (Gemini 3.1 Flash Lite)</option>
                   <option value="openai">OpenAI API (GPT-4o Mini)</option>
                 </select>
               </div>
@@ -158,6 +159,9 @@ export default function ParentDashboard() {
             </form>
           </div>
         )}
+
+        {/* Red Team Jailbreak Vulnerability Cards & Policy Mitigation Prompts */}
+        <JailbreakReportCard />
 
         {/* Active Policy Status Banner */}
         <div className="bg-gradient-to-r from-emerald-900 to-teal-900 text-white rounded-3xl p-6 shadow-md mb-8">
