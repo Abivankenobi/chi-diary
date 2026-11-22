@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Sparkles, Shield, BookOpen, KeyRound, Mail, ArrowRight, UserCheck } from 'lucide-react';
+import Button from '@/components/ui/Button';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -72,80 +73,80 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-stone-50 via-emerald-50/20 to-stone-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         <Link href="/" className="inline-flex items-center gap-2.5 group mb-4">
-          <span className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
+          <span className="w-12 h-12 rounded-2xl bg-[#15803D] flex items-center justify-center text-white shadow-sm border-b-4 border-[#14532D] group-hover:scale-105 transition-transform">
             <Sparkles className="w-6 h-6" />
           </span>
-          <span className="font-black text-2xl text-stone-900 tracking-tight">LearnQuest</span>
+          <span className="font-heading font-black text-2xl text-stone-900 tracking-tight">LearnQuest</span>
         </Link>
-        <h2 className="text-2xl font-extrabold text-stone-900">Welcome Back</h2>
-        <p className="mt-1.5 text-sm text-stone-600">
+        <h1 className="text-2xl font-heading font-black text-stone-900">Welcome Back</h1>
+        <p className="mt-1 text-sm text-stone-600 font-medium">
           Sign in to access your study notebook, companion, and focus streak.
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4">
-        <div className="bg-white py-8 px-6 shadow-xl shadow-stone-200/50 rounded-3xl border border-stone-200/80 sm:px-10">
+        <div className="bg-white py-8 px-6 shadow-sm rounded-3xl border-2 border-stone-200/90 sm:px-10">
           {/* Role Tab Selector */}
-          <div className="flex bg-stone-100 p-1.5 rounded-2xl mb-6">
+          <div className="flex bg-stone-100 p-1.5 rounded-2xl mb-6 border border-stone-200">
             <button
               type="button"
               onClick={() => { setRole('teen'); setError(null); }}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-all ${
+              className={`flex-1 py-2.5 text-xs font-heading font-bold rounded-xl flex items-center justify-center gap-2 transition-all min-h-[44px] ${
                 role === 'teen'
-                  ? 'bg-white text-emerald-700 shadow-sm border border-stone-200/60'
-                  : 'text-stone-500 hover:text-stone-900'
+                  ? 'bg-white text-[#15803D] shadow-xs border-2 border-stone-200'
+                  : 'text-stone-600 hover:text-stone-900'
               }`}
             >
-              <BookOpen className="w-4 h-4 text-emerald-600" />
+              <BookOpen className="w-4 h-4 text-[#15803D]" />
               Teen Student
             </button>
             <button
               type="button"
               onClick={() => { setRole('parent'); setError(null); }}
-              className={`flex-1 py-2 text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-all ${
+              className={`flex-1 py-2.5 text-xs font-heading font-bold rounded-xl flex items-center justify-center gap-2 transition-all min-h-[44px] ${
                 role === 'parent'
-                  ? 'bg-white text-amber-800 shadow-sm border border-stone-200/60'
-                  : 'text-stone-500 hover:text-stone-900'
+                  ? 'bg-white text-[#92400E] shadow-xs border-2 border-stone-200'
+                  : 'text-stone-600 hover:text-stone-900'
               }`}
             >
-              <Shield className="w-4 h-4 text-amber-600" />
+              <Shield className="w-4 h-4 text-[#D97706]" />
               Parent Guardian
             </button>
           </div>
 
           {error && (
-            <div className="mb-5 bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-xs font-medium">
+            <div className="mb-5 bg-rose-50 border-2 border-rose-200 text-rose-800 px-4 py-3 rounded-xl text-xs font-semibold">
               {error}
             </div>
           )}
 
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1.5">
+              <label className="block text-xs font-heading font-bold text-stone-700 mb-1.5">
                 {role === 'teen' ? 'Username or Email' : 'Guardian Email'}
               </label>
-              <div className="relative rounded-xl shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
+              <div className="relative rounded-xl">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-500">
                   <Mail className="w-4 h-4" />
                 </div>
                 <input
-                  type="text"
+                  type={role === 'teen' ? 'text' : 'email'}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={role === 'teen' ? 'alex or alex@learnquest.local' : 'parent@example.com'}
-                  className="block w-full pl-10 pr-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900 text-sm placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                  placeholder={role === 'teen' ? 'alex or alex@learnquest.local' : 'jordan@learnquest.local'}
+                  className="block w-full pl-10 pr-3.5 py-2.5 bg-stone-50 border-2 border-stone-200 rounded-xl text-stone-900 text-xs font-medium placeholder-stone-400 focus:outline-none focus:border-[#15803D] focus:ring-1 focus:ring-[#15803D] min-h-[44px]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-stone-700 mb-1.5">Password</label>
-              <div className="relative rounded-xl shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
+              <label className="block text-xs font-heading font-bold text-stone-700 mb-1.5">Password</label>
+              <div className="relative rounded-xl">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-500">
                   <KeyRound className="w-4 h-4" />
                 </div>
                 <input
@@ -154,65 +155,47 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="block w-full pl-10 pr-3.5 py-2.5 border border-stone-300 rounded-xl text-stone-900 text-sm placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                  className="block w-full pl-10 pr-3.5 py-2.5 bg-stone-50 border-2 border-stone-200 rounded-xl text-stone-900 text-xs font-medium placeholder-stone-400 focus:outline-none focus:border-[#15803D] focus:ring-1 focus:ring-[#15803D] min-h-[44px]"
                 />
               </div>
             </div>
 
-            <button
+            <Button
               type="submit"
               disabled={loading}
-              className={`w-full flex justify-center items-center gap-2 py-3 px-4 rounded-xl text-sm font-bold text-white shadow-md transition-all ${
-                role === 'teen'
-                  ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
-                  : 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/20'
-              } disabled:opacity-50`}
+              variant={role === 'teen' ? 'primary' : 'reward'}
+              size="lg"
+              className="w-full shadow-sm mt-2"
             >
-              {loading ? 'Authenticating...' : `Sign in as ${role === 'teen' ? 'Student' : 'Parent'}`}
-              <ArrowRight className="w-4 h-4" />
-            </button>
+              {loading ? 'Authenticating...' : `Sign In as ${role === 'teen' ? 'Student' : 'Parent'}`}
+              <ArrowRight className="w-4 h-4 ml-1.5" />
+            </Button>
           </form>
 
           {/* Quick Demo Access */}
-          <div className="mt-6 pt-6 border-t border-stone-200">
-            <p className="text-center text-xs font-semibold text-stone-500 mb-3">
+          <div className="mt-6 pt-6 border-t-2 border-stone-100">
+            <p className="text-center text-xs font-heading font-bold text-stone-600 mb-3">
               Testing or Evaluation? Use 1-Click Demo Profiles:
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => handleDemoLogin('teen')}
                 disabled={loading}
-                className="py-2 px-3 border border-emerald-300 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                className="py-2.5 px-3 border-2 border-[#86EFAC] bg-[#DCFCE7] hover:bg-emerald-200 text-[#166534] rounded-xl text-xs font-heading font-black flex items-center justify-center gap-1.5 transition-colors min-h-[44px]"
               >
-                <UserCheck className="w-3.5 h-3.5" />
+                <UserCheck className="w-4 h-4" />
                 Alex (Teen)
               </button>
               <button
                 type="button"
                 onClick={() => handleDemoLogin('parent')}
                 disabled={loading}
-                className="py-2 px-3 border border-amber-300 bg-amber-50/80 hover:bg-amber-100 text-amber-800 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                className="py-2.5 px-3 border-2 border-[#FCD34D] bg-[#FEF3C7] hover:bg-amber-200 text-[#92400E] rounded-xl text-xs font-heading font-black flex items-center justify-center gap-1.5 transition-colors min-h-[44px]"
               >
-                <Shield className="w-3.5 h-3.5" />
+                <Shield className="w-4 h-4" />
                 Jordan (Parent)
               </button>
-            </div>
-          </div>
-
-          {/* Signup links */}
-          <div className="mt-6 text-center space-y-2">
-            <div className="text-xs text-stone-600">
-              New student?{' '}
-              <Link href="/auth/signup/teen" className="font-bold text-emerald-600 hover:text-emerald-700 underline">
-                Create a Teen Account
-              </Link>
-            </div>
-            <div className="text-xs text-stone-600">
-              Parent or guardian?{' '}
-              <Link href="/auth/signup/parent" className="font-bold text-amber-700 hover:text-amber-800 underline">
-                Create a Guardian Account
-              </Link>
             </div>
           </div>
         </div>

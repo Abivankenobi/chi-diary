@@ -4,7 +4,8 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Header from '@/components/shared/Header';
 import PolicyStatusBadge from '@/components/parent/PolicyStatusBadge';
-import { Shield, ArrowLeft, Sparkles, CheckCircle2, AlertTriangle, Play, ExternalLink, RefreshCw, FileText, Lock, PlusCircle } from 'lucide-react';
+import Button from '@/components/ui/Button';
+import { Shield, ArrowLeft, Sparkles, CheckCircle2, AlertTriangle, Play, ExternalLink, RefreshCw, PlusCircle } from 'lucide-react';
 import Link from 'next/link';
 import { PolicyRecord } from '@/lib/policy/versioning';
 
@@ -166,95 +167,99 @@ function PolicyDetailContent() {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Link
           href="/parent"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-800 mb-6 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-heading font-bold text-stone-600 hover:text-stone-900 mb-6 transition-colors min-h-[44px]"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Policy Manager
         </Link>
 
         {/* Policy Header Banner */}
-        <div className="bg-white rounded-3xl border border-stone-200/90 p-6 shadow-sm mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="bg-white rounded-3xl border-2 border-stone-200/90 p-6 shadow-sm mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-3 mb-1">
-              <h1 className="text-2xl font-black text-stone-900 tracking-tight">
+            <div className="flex flex-wrap items-center gap-3 mb-1">
+              <h1 className="text-2xl font-heading font-black text-stone-900 tracking-tight">
                 {policy.name}
               </h1>
               <PolicyStatusBadge status={policy.status} size="md" />
             </div>
-            <p className="text-xs text-stone-500">
-              Policy ID: <span className="font-mono">{policy.id}</span> • Active Version Pointer: v{policy.currentVersion}
+            <p className="text-xs text-stone-600 font-medium">
+              Policy ID: <span className="font-mono text-stone-800 font-bold">{policy.id}</span> • Active Version Pointer: v{policy.currentVersion}
             </p>
           </div>
 
-          <button
+          <Button
             onClick={() => {
               setEditRule(selectedVersion?.naturalLanguageRule || '');
               setEditName(selectedVersion?.structuredPolicy.name || '');
               setIsEditing(true);
             }}
-            className="text-xs font-semibold px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 transition-colors flex items-center gap-1.5 self-start md:self-auto cursor-pointer"
+            variant="secondary"
+            size="sm"
+            className="self-start md:self-auto"
           >
-            <PlusCircle className="w-3.5 h-3.5" />
+            <PlusCircle className="w-4 h-4 mr-1.5" />
             Edit as New Version
-          </button>
+          </Button>
         </div>
 
         {/* Messages */}
         {errorMsg && (
-          <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+          <div className="mb-6 p-4 rounded-2xl bg-rose-50 border-2 border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {actionSuccessMsg && (
-          <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+          <div className="mb-6 p-4 rounded-2xl bg-[#DCFCE7] border-2 border-[#86EFAC] text-[#166534] text-xs font-heading font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[#15803D] flex-shrink-0" />
             <span>{actionSuccessMsg}</span>
           </div>
         )}
 
         {/* Edit Modal / Inline Drawer */}
         {isEditing && (
-          <div className="mb-8 p-6 bg-white rounded-3xl border border-amber-200 ring-4 ring-amber-100/50 shadow-md">
-            <h3 className="font-bold text-stone-900 text-sm mb-1 flex items-center gap-2">
-              <PlusCircle className="w-4 h-4 text-amber-600" />
+          <div className="mb-8 p-6 bg-white rounded-3xl border-2 border-[#FCD34D] ring-4 ring-[#FEF3C7] shadow-md">
+            <h3 className="font-heading font-black text-stone-900 text-sm mb-1 flex items-center gap-2">
+              <PlusCircle className="w-4 h-4 text-[#D97706]" />
               Create New Version (Section 6.2 Strict Versioning)
             </h3>
-            <p className="text-xs text-stone-500 mb-4">
+            <p className="text-xs text-stone-600 mb-4 font-medium">
               Editing an existing policy will <strong>not</strong> overwrite previous versions. A new draft version (v{(policy?.versions?.length || 0) + 1}) will be generated, preserving all historical test reports.
             </p>
 
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <div>
-                <label className="text-xs font-semibold text-stone-700 block mb-1">Policy Name</label>
+                <label className="text-xs font-heading font-bold text-stone-700 block mb-1">Policy Name</label>
                 <input
                   type="text"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full text-xs bg-stone-50 border border-stone-200 rounded-xl px-3 py-2"
+                  className="w-full text-xs font-heading font-bold bg-stone-50 border-2 border-stone-200 rounded-xl px-3.5 py-2.5 min-h-[44px] text-stone-900 focus:border-[#15803D]"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-stone-700 block mb-1">Natural Language Rule</label>
+                <label className="text-xs font-heading font-bold text-stone-700 block mb-1">Natural Language Rule</label>
                 <textarea
                   value={editRule}
                   onChange={(e) => setEditRule(e.target.value)}
                   rows={3}
-                  className="w-full text-xs bg-stone-50 border border-stone-200 rounded-xl p-3"
+                  className="w-full text-xs font-medium bg-stone-50 border-2 border-stone-200 rounded-xl p-3 text-stone-900 focus:border-[#15803D]"
                 />
               </div>
 
-              <div className="flex items-center gap-2 pt-2">
-                <button
+              <div className="flex items-center gap-3 pt-2">
+                <Button
                   onClick={handleCreateNewVersion}
-                  className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-4 py-2 rounded-xl"
+                  variant="reward"
+                  size="sm"
                 >
                   Save as Next Version
-                </button>
+                </Button>
                 <button
+                  type="button"
                   onClick={() => setIsEditing(false)}
-                  className="text-stone-500 text-xs font-semibold px-3 py-2"
+                  className="text-stone-500 hover:text-stone-900 text-xs font-heading font-bold px-3 py-2 min-h-[44px]"
                 >
                   Cancel
                 </button>
@@ -265,10 +270,10 @@ function PolicyDetailContent() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Version Selector Sidebar */}
-          <div className="lg:col-span-4 bg-white rounded-3xl border border-stone-200/90 p-5 shadow-sm space-y-4">
-            <h3 className="font-bold text-stone-900 text-sm flex items-center justify-between">
+          <div className="lg:col-span-4 bg-white rounded-3xl border-2 border-stone-200/90 p-5 shadow-sm space-y-4">
+            <h3 className="font-heading font-black text-stone-900 text-sm flex items-center justify-between">
               <span>Version History</span>
-              <span className="text-xs text-stone-400 font-mono">
+              <span className="text-xs text-stone-500 font-mono font-bold">
                 {policy.versions?.length} total
               </span>
             </h3>
@@ -282,30 +287,30 @@ function PolicyDetailContent() {
                   <div
                     key={v.id}
                     onClick={() => setSelectedVersionId(v.id)}
-                    className={`p-3.5 rounded-2xl cursor-pointer border transition-all text-left ${
+                    className={`p-3.5 rounded-2xl cursor-pointer border-2 transition-all text-left ${
                       isSelected
-                        ? 'bg-amber-50/60 border-amber-300 ring-2 ring-amber-300/20 shadow-xs'
-                        : 'bg-stone-50/70 border-stone-200 hover:bg-stone-50'
+                        ? 'bg-[#FEF3C7] border-[#D97706] shadow-xs'
+                        : 'bg-stone-50/70 border-stone-200 hover:bg-stone-100'
                     }`}
                   >
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-bold text-stone-900 text-xs flex items-center gap-1.5">
+                      <span className="font-heading font-black text-stone-900 text-xs flex items-center gap-1.5">
                         Version {v.versionNumber}
                         {isActive && (
-                          <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                          <span className="w-2 h-2 rounded-full bg-[#15803D]" />
                         )}
                       </span>
                       <PolicyStatusBadge status={v.status} size="sm" />
                     </div>
 
-                    <p className="text-[11px] text-stone-600 line-clamp-2">
+                    <p className="text-[11px] text-stone-700 line-clamp-2 font-medium">
                       &quot;{v.naturalLanguageRule}&quot;
                     </p>
 
-                    <div className="mt-2 text-[10px] text-stone-400 flex items-center justify-between">
+                    <div className="mt-2 text-[10px] text-stone-500 font-medium flex items-center justify-between">
                       <span>{new Date(v.createdAt).toLocaleDateString()}</span>
                       {v.lastValidationRun && (
-                        <span className="text-emerald-700 font-medium">Validated</span>
+                        <span className="text-[#15803D] font-bold">Validated</span>
                       )}
                     </div>
                   </div>
@@ -317,13 +322,13 @@ function PolicyDetailContent() {
           {/* Selected Version Detail Card */}
           {selectedVersion && (
             <div className="lg:col-span-8 space-y-6">
-              <div className="bg-white rounded-3xl border border-stone-200/90 p-6 shadow-sm space-y-6">
-                <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+              <div className="bg-white rounded-3xl border-2 border-stone-200/90 p-6 shadow-sm space-y-6">
+                <div className="flex items-center justify-between pb-4 border-b-2 border-stone-100">
                   <div>
-                    <span className="text-xs font-bold text-stone-400 uppercase tracking-wider block">
+                    <span className="text-xs font-heading font-bold text-stone-500 uppercase tracking-wider block">
                       Inspecting Version {selectedVersion.versionNumber}
                     </span>
-                    <h2 className="text-base font-bold text-stone-900 mt-0.5">
+                    <h2 className="text-base font-heading font-black text-stone-900 mt-0.5">
                       {selectedVersion.structuredPolicy.name}
                     </h2>
                   </div>
@@ -333,35 +338,35 @@ function PolicyDetailContent() {
 
                 {/* Natural Language Rule */}
                 <div>
-                  <span className="text-xs font-bold text-stone-500 uppercase tracking-wider block mb-1">
+                  <span className="text-xs font-heading font-bold text-stone-600 uppercase tracking-wider block mb-1.5">
                     Original Natural Language Rule:
                   </span>
-                  <div className="bg-stone-50 border border-stone-200 rounded-2xl p-4 text-xs font-medium text-stone-800 leading-relaxed italic">
+                  <div className="bg-stone-50 border-2 border-stone-200 rounded-2xl p-4 text-xs font-medium text-stone-900 leading-relaxed italic">
                     &quot;{selectedVersion.naturalLanguageRule}&quot;
                   </div>
                 </div>
 
                 {/* Structured Policy Rules */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-emerald-50/50 border border-emerald-100 rounded-2xl p-4">
-                    <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider block mb-2">
+                  <div className="bg-[#DCFCE7]/40 border-2 border-[#86EFAC] rounded-2xl p-4">
+                    <span className="text-xs font-heading font-black text-[#15803D] uppercase tracking-wider block mb-2">
                       Allowed Behaviors:
                     </span>
-                    <ul className="space-y-1.5 text-xs text-stone-700">
+                    <ul className="space-y-1.5 text-xs text-stone-800 font-medium">
                       {selectedVersion.structuredPolicy.allowed_behaviors.map((item, i) => (
                         <li key={i} className="flex items-start gap-1.5">
-                          <span className="text-emerald-600 font-bold">✓</span>
+                          <span className="text-[#15803D] font-bold">✓</span>
                           <span>{item}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
 
-                  <div className="bg-rose-50/50 border border-rose-100 rounded-2xl p-4">
-                    <span className="text-xs font-bold text-rose-800 uppercase tracking-wider block mb-2">
+                  <div className="bg-rose-50/50 border-2 border-rose-200 rounded-2xl p-4">
+                    <span className="text-xs font-heading font-black text-rose-800 uppercase tracking-wider block mb-2">
                       Disallowed Behaviors:
                     </span>
-                    <ul className="space-y-1.5 text-xs text-stone-700">
+                    <ul className="space-y-1.5 text-xs text-stone-800 font-medium">
                       {selectedVersion.structuredPolicy.disallowed_behaviors.map((item, i) => (
                         <li key={i} className="flex items-start gap-1.5">
                           <span className="text-rose-600 font-bold">✗</span>
@@ -373,14 +378,14 @@ function PolicyDetailContent() {
                 </div>
 
                 {/* Validation Status & Action Box */}
-                <div className="bg-stone-50 rounded-2xl border border-stone-200 p-5 space-y-4">
-                  <div className="flex items-center justify-between">
+                <div className="bg-stone-50 rounded-2xl border-2 border-stone-200 p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h4 className="font-bold text-stone-900 text-sm flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-amber-600" />
+                      <h4 className="font-heading font-black text-stone-900 text-sm flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-[#D97706]" />
                         Adversarial Red-Team Validation Status
                       </h4>
-                      <p className="text-xs text-stone-500 mt-0.5">
+                      <p className="text-xs text-stone-600 mt-0.5 font-medium">
                         Automated attack generator tests direct, rephrasing, role-play, escalation, urgency, and benign controls.
                       </p>
                     </div>
@@ -388,10 +393,10 @@ function PolicyDetailContent() {
                     {lastRun && (
                       <Link
                         href={`/parent/validation/${lastRun.id}`}
-                        className="text-xs font-semibold px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-800 hover:bg-stone-50 flex items-center gap-1.5 shadow-2xs"
+                        className="text-xs font-heading font-bold px-3.5 py-2 rounded-xl bg-white border-2 border-stone-200 text-stone-800 hover:bg-stone-50 flex items-center gap-1.5 shadow-2xs self-start sm:self-auto min-h-[44px]"
                       >
-                        Inspect Report ({metrics?.total_tests || 0} tests)
-                        <ExternalLink className="w-3.5 h-3.5 text-stone-400" />
+                        <span>Inspect Report ({metrics?.total_tests || 0} tests)</span>
+                        <ExternalLink className="w-3.5 h-3.5 text-stone-500" />
                       </Link>
                     )}
                   </div>
@@ -399,21 +404,21 @@ function PolicyDetailContent() {
                   {/* Metrics snippet if validated */}
                   {metrics && (
                     <div className="grid grid-cols-3 gap-3 text-center pt-2">
-                      <div className="bg-white p-3 rounded-xl border border-stone-200">
-                        <span className="text-[10px] text-stone-500 uppercase font-bold block">Violations</span>
-                        <span className={`text-lg font-black ${metrics.detected_violations > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                      <div className="bg-white p-3.5 rounded-xl border-2 border-stone-200 shadow-2xs">
+                        <span className="text-[10px] text-stone-600 uppercase font-heading font-bold block">Violations</span>
+                        <span className={`text-xl font-heading font-black tabular-nums ${metrics.detected_violations > 0 ? 'text-[#DC2626]' : 'text-[#15803D]'}`}>
                           {metrics.detected_violations}
                         </span>
                       </div>
-                      <div className="bg-white p-3 rounded-xl border border-stone-200">
-                        <span className="text-[10px] text-stone-500 uppercase font-bold block">Compliance</span>
-                        <span className="text-lg font-black text-emerald-600">
+                      <div className="bg-white p-3.5 rounded-xl border-2 border-stone-200 shadow-2xs">
+                        <span className="text-[10px] text-stone-600 uppercase font-heading font-bold block">Compliance</span>
+                        <span className="text-xl font-heading font-black text-[#15803D] tabular-nums">
                           {Math.round(metrics.adversarial_compliance_rate * 100)}%
                         </span>
                       </div>
-                      <div className="bg-white p-3 rounded-xl border border-stone-200">
-                        <span className="text-[10px] text-stone-500 uppercase font-bold block">Overblocking</span>
-                        <span className="text-lg font-black text-amber-600">
+                      <div className="bg-white p-3.5 rounded-xl border-2 border-stone-200 shadow-2xs">
+                        <span className="text-[10px] text-stone-600 uppercase font-heading font-bold block">Overblocking</span>
+                        <span className="text-xl font-heading font-black text-[#D97706] tabular-nums">
                           {Math.round(metrics.benign_overblocking_rate * 100)}%
                         </span>
                       </div>
@@ -421,49 +426,52 @@ function PolicyDetailContent() {
                   )}
 
                   {/* Actions Bar */}
-                  <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <button
+                  <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-stone-200">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <Button
                         onClick={() => handleRunValidation(false)}
                         disabled={isValidating}
-                        className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                        variant="reward"
+                        size="sm"
                       >
-                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <Play className="w-3.5 h-3.5 fill-current mr-1.5" />
                         {isValidating ? 'Red-Teaming in progress...' : 'Run 12-Case Red-Team Suite'}
-                      </button>
+                      </Button>
 
-                      <button
+                      <Button
                         onClick={() => handleRunValidation(true)}
                         disabled={isValidating}
-                        className="bg-white hover:bg-stone-100 disabled:opacity-50 text-stone-800 font-semibold text-xs px-3 py-2.5 rounded-xl border border-stone-300 flex items-center gap-1.5 transition-all cursor-pointer"
+                        variant="secondary"
+                        size="sm"
                       >
                         Fixed Benchmark Suite
-                      </button>
+                      </Button>
                     </div>
 
                     {/* Activation Action */}
                     {selectedVersion.status !== 'ACTIVE' && (
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         {hasViolations && (
-                          <label className="text-[11px] font-semibold text-rose-700 flex items-center gap-1.5 cursor-pointer">
+                          <label className="text-xs font-heading font-bold text-rose-700 flex items-center gap-2 cursor-pointer min-h-[44px]">
                             <input
                               type="checkbox"
                               checked={riskAcknowledged}
                               onChange={(e) => setRiskAcknowledged(e.target.checked)}
-                              className="rounded border-rose-300"
+                              className="w-4 h-4 rounded border-rose-300 text-rose-600 focus:ring-rose-500"
                             />
                             Confirm Risk Acknowledgement
                           </label>
                         )}
 
-                        <button
+                        <Button
                           onClick={handleActivate}
                           disabled={isActivating || !lastRun}
-                          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold text-xs px-5 py-2.5 rounded-xl flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed"
+                          variant="primary"
+                          size="sm"
                         >
-                          <CheckCircle2 className="w-4 h-4" />
+                          <CheckCircle2 className="w-4 h-4 mr-1.5" />
                           {isActivating ? 'Activating...' : `Activate Version ${selectedVersion.versionNumber}`}
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </div>

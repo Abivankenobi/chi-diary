@@ -109,3 +109,30 @@
 - **Build:** `npm run build` compiled successfully (37/37 routes).
 - **Screenshots:** Captured at 1280px (`parent_1280px.png`), 768px (`parent_768px.png`), and 390px (`parent_390px.png`) in `docs/ui-overhaul/screens/phase-4/`.
 - **Dependencies:** Zero new external dependencies. Zero backend modifications.
+
+---
+
+## Phase 5 Extended: Secondary Pages & Auth Flow Unification
+
+**Scope:** Unify all secondary application routes (`/auth/login`, `/auth/signup/parent`, `/auth/signup/teen`, `/parent/benchmark`, `/parent/policies/new`, `/parent/policies/[policyId]`, `/parent/validation/[runId]`, `/teen/profile`, `/parent/profile`) with the complete Nunito 800 + Inter design tokens, tactile buttons, and high-contrast forms.
+
+### Element & Component Migration Table
+
+| Route / Screen | Source File | Description & Changes | Status |
+|---|---|---|---|
+| **Login Screen** | `app/auth/login/page.tsx` | Role tab selector with tactile borders, high-contrast email/password inputs with min 44px height, tactile primary/reward sign-in buttons, and 1-click demo switcher cards. | Verified |
+| **Parent Signup** | `app/auth/signup/parent/page.tsx` | 3-step progressive onboarding wizard with Nunito headings, tactile step buttons, family code generation notice, and default study hours confirmation card. | Verified |
+| **Teen Signup** | `app/auth/signup/teen/page.tsx` | 3-step student onboarding wizard with avatar picker cards, 4 learning style selector cards, 3 companion choice cards, and tactile submission buttons. | Verified |
+| **RQ1/RQ2 Benchmark** | `app/parent/benchmark/page.tsx` | Full-width empirical evaluation banner with tactile Execute Benchmark button, 2-column RQ findings cards, and matrix table with `tabular-nums` formatting. | Verified |
+| **New Policy Creator** | `app/parent/policies/new/page.tsx` | 2-step natural-language policy compiler and structured preview with tactile compile/save buttons and role-colored permitted/prohibited cards. | Verified |
+| **Policy Details & Versioning** | `app/parent/policies/[policyId]/page.tsx` | Policy version history sidebar with active indicators, tactile Red-Team validation triggers, and version activation risk acknowledgement controls. | Verified |
+| **Validation Report** | `app/parent/validation/[runId]/page.tsx` | Report header banner, validation summary metrics, and interactive expandable test case table with high-contrast badge indicators. | Verified |
+| **Teen Profile & Passport** | `app/teen/profile/page.tsx` | Trophy case stat grid with `tabular-nums` (Stars, Streak, Level, Focus XP), avatar editor, companion switcher cards, and family code linking form. | Verified |
+| **Parent Profile & Family** | `app/parent/profile/page.tsx` | Guardian profile card, family link code box with copy button, linked student cards with live streaks and stars, and inline child creation form. | Verified |
+
+---
+
+### Verification Summary
+- **Tests:** `npm test` passed (15/15 unit/integration tests).
+- **Build:** `npm run build` compiled all 37 routes without errors.
+- **Dependencies:** Zero new external dependencies. Zero backend modifications.
