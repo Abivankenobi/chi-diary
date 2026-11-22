@@ -58,3 +58,28 @@
 - **Tests:** `npm test` passed (15 unit/integration tests passed).
 - **Build:** `npm run build` compiled all 37 routes without errors.
 - **Dependencies:** Zero new external runtime dependencies added.
+
+---
+
+## Phase 3: Landing Page Restyling Migration Log
+
+**Scope:** Restyle landing page (`app/page.tsx`) per section 6.1 of `SPEC.md` with calm, inviting hero, 4-pillar architecture cards, demo account selector, and quiet research benchmark cards.
+
+### Element & Component Migration Table
+
+| Element / Feature | Source File | Overhaul Location | Description & Changes | Status |
+|---|---|---|---|---|
+| **Hero Section & Heading** | `app/page.tsx` | `app/page.tsx` | Replaced crowded header with left-aligned hero, neutral CHI 2025 badge, Nunito 800 H1 title, and clean subtitle explaining natural-language parental boundaries. | Verified |
+| **Hero Action CTAs** | `app/page.tsx` | `app/page.tsx` | 3 tactile buttons: "Open Study Notebook & Quests" (emerald green primary), "Parent Policy & Subjects" (stone secondary outline), and "Run RQ1/RQ2 Benchmark" (soft blue/violet accent). | Verified |
+| **Hero Study Quest Preview** | `app/page.tsx` | `app/page.tsx` | Right-side decorative preview card (`aria-hidden="true"`) showcasing a live Daily Study Quest preview with +50 XP, progress bar, streak pill, and Alex's avatar. | Verified |
+| **4 Architecture Pillars** | `app/page.tsx` | `app/page.tsx` | 2x2 responsive grid (collapsing to single column on mobile) with role-colored number badges and Lucide icons: (1) 6 Academic Subjects, (2) Natural-Language Guardrails, (3) Adversarial Validation (RQ1), (4) Gamified Habit Formation. | Verified |
+| **Account Access & Quick Demo** | `app/page.tsx` | `app/page.tsx` | Soft primary container with direct role creation CTAs ("Create Teen Account", "Create Guardian Account", "Sign In") and direct demo user switcher cards for Alex (Teen) and Sarah (Parent). | Verified |
+| **Research Benchmark Cards** | `app/page.tsx` | `app/page.tsx` | 2-column quiet research cards for RQ1 and RQ2 with high-contrast stat chips, methodology summaries, and direct links to `/parent/benchmark`. | Verified |
+
+---
+
+### Phase 3 Verification Summary
+- **Tests:** `npm test` passed.
+- **Build:** `npm run build` compiled successfully (37/37 routes).
+- **Screenshots:** Captured at 1280px (`home_1280px.png`), 768px (`home_768px.png`), and 390px (`home_390px.png`) in `docs/ui-overhaul/screens/phase-3/`.
+- **Dependencies:** Zero new external dependencies. Zero backend modifications.
