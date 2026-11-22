@@ -1,26 +1,116 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Semantic Brand & Role Tokens */
+  --color-primary: #15803D;
+  --color-primary-edge: #14532D;
+  --color-primary-hover: #166534;
+  --color-primary-soft: #DCFCE7;
+  --color-primary-soft-fg: #166534;
+  --color-primary-bright: #22C55E;
+
+  --color-help: #2563EB;
+  --color-help-edge: #1D4ED8;
+  --color-help-hover: #1D4ED8;
+  --color-help-soft: #DBEAFE;
+  --color-help-soft-fg: #1E40AF;
+  --color-help-ring: #BFDBFE;
+
+  --color-ai: #7C3AED;
+  --color-ai-edge: #5B21B6;
+  --color-ai-hover: #6D28D9;
+  --color-ai-soft: #EDE9FE;
+  --color-ai-soft-fg: #5B21B6;
+
+  --color-reward: #FBBF24;
+  --color-reward-edge: #D97706;
+  --color-reward-hover: #F59E0B;
+  --color-reward-fg: #111827;
+  --color-reward-soft: #FEF3C7;
+  --color-reward-soft-fg: #92400E;
+
+  --color-streak: #EA580C;
+  --color-streak-edge: #C2410C;
+  --color-streak-hover: #C2410C;
+  --color-streak-soft: #FFEDD5;
+  --color-streak-soft-fg: #9A3412;
+
+  --color-danger: #DC2626;
+  --color-danger-edge: #B91C1C;
+  --color-danger-hover: #B91C1C;
+  --color-danger-soft: #FEE2E2;
+  --color-danger-soft-fg: #991B1B;
+
+  --color-neutral-canvas: #F8FAFC;
+  --color-neutral-card: #FFFFFF;
+  --color-neutral-text: #1F2937;
+  --color-neutral-secondary: #4B5563;
+  --color-neutral-muted: #6B7280;
+  --color-neutral-border: #E5E7EB;
+  --color-neutral-border-strong: #D1D5DB;
+  --color-neutral-disabled-bg: #F3F4F6;
+  --color-neutral-disabled-fg: #374151;
+
+  --background: var(--color-neutral-canvas);
+  --foreground: var(--color-neutral-text);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-nunito), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-nunito), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-nunito), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.font-display {
+  font-family: var(--font-nunito), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.font-heading {
+  font-family: var(--font-nunito), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile 3D pressable button mechanics */
+.btn-pressable {
+  transition: transform 100ms ease, border-bottom-width 100ms ease, background-color 150ms ease;
+}
+
+.btn-pressable:active:not(:disabled) {
+  transform: translateY(4px);
+  border-bottom-width: 0px !important;
+}
+
+/* Focus visibility everywhere */
+:focus-visible {
+  outline: 3px solid #2563EB;
+  outline-offset: 2px;
+}
+
+/* Honor prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
