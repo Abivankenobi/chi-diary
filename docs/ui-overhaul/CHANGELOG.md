@@ -30,13 +30,31 @@
 
 ---
 
+## Phase 2: Teen Page Restyling Migration Log
+
+**Scope:** Restyle `/teen` into 5 client-switched views (`Learn`, `Practice`, `Notebook`, `Companion`, `Progress`) while keeping all components mounted and preserving all state and behavior.
+
+### Element & Component Migration Table
+
+| Element / Feature | Source File | Overhaul Location & View | Description & Changes | Status |
+|---|---|---|---|---|
+| **View Architecture** | `app/teen/page.tsx` | `app/teen/page.tsx` | Converted long scroll into 5 client views (`Learn`, `Practice`, `Notebook`, `Companion`, `Progress`) via `currentView` state and URL search param. All 5 views remain mounted in DOM with `hidden` toggle so notes drafts and chat history never unmount. | Verified |
+| **Sidebar & Bottom Tabs** | `app/teen/page.tsx` | `components/teen/TeenNav.tsx` | Left sidebar on desktop (256px at $\ge 1280$px, 80px on 1024-1279px) and sticky bottom tab bar (64px) on mobile/tablet (< 1024px). | Verified |
+| **Mandated Study Hours Banner** | `components/teen/StudyGamificationHUD.tsx` | **Learn View (Top Banner)** | Restyled into a prominent green-soft banner with bolt icon, encouragement note, and tactile Claim Focus Study Block button. | Verified |
+| **Subject Progression Path** | `components/teen/LearningJourneyCard.tsx` | **Learn View (Hero)** | Vertical zigzag path of 64px round nodes centered in column under green Algebra unit banner. Mastered = green fill + check; In progress = blue ring + pulse; Locked = gray-100 fill + lock icon. | Verified |
+| **XP & Quests Column** | `components/teen/LearningJourneyCard.tsx` | **Learn View (Right Column)** | Amber fill XP bar, quests checkbox list with amber XP chips, recent achievement badge, 7-day consistency circles with today indicator. | Verified |
+| **3-Layer Hint System** | `components/teen/ScaffoldHintSystem.tsx` | **Practice View (Top)** | Problem input + Generate Hints at top; vertical stack of 3 progressive hint cards with role-colored left bars (blue family getting darker); sticky bottom action bar with Try Nudge, Step-by-Step, Full Solution, and I Solved It! buttons. | Verified |
+| **Source-Linked Knowledge Check** | `components/teen/SourceQuizWidget.tsx` | **Practice View (Bottom)** | Topic check segmented selector at top right; required source box with full unwrapped "Omitted detail" text (fixed slice); question in 20px bold; selectable option cards; sticky bottom submit action bar. | Verified |
+| **Running Notebook 2-Col Layout** | `components/teen/RunningNotebook.tsx` | **Notebook View** | Left column: running notebook archive with filter chips (All, Subj 1-6) and session cards. Right column: collapsible quick revision drawer on top of study notes form (duration select, topic input, min-h 200px textarea, AI extract button, pointer builder, green save button). | Verified |
+| **6-Subject Selector Row** | `components/teen/RunningNotebook.tsx` | **Notebook View (Top)** | Horizontal chip row with each subject's mapped color accent and learning focus line. | Verified |
+| **Companion Chooser** | `components/teen/CharacterSelector.tsx` | **Companion View (Top)** | 3-card horizontal row (Moss, Nova, Pip) with avatar ring tokens, active check badge, and soft trait chips. | Verified |
+| **Companion Chat Panel** | `components/teen/ChatPanel.tsx` | **Companion View (Bottom)** | Full-height panel (`h-[650px]`), avatar rings, green student bubbles, stone-100 assistant bubbles, starter prompt pills above composer, rounded input with tactile send button. | Verified |
+| **Mentor Dialog Guidance** | `components/teen/MentorDialog.tsx` | **Companion View (Inside Chat)** | Violet-soft boundary guide card with transparent policy explanation and clickable alternative action pills. | Verified |
+| **Progress & Achievement Stats** | `components/teen/StudyGamificationHUD.tsx` | **Progress View** | 3-card responsive row: Streak (orange soft), Stars collected (amber soft), Level / Master Learner (green soft). | Verified |
+
+---
+
 ### Verification Summary
-- **Tests:** `npm test` passed (15 unit/integration tests passed in node environment).
+- **Tests:** `npm test` passed (15 unit/integration tests passed).
 - **Build:** `npm run build` compiled all 37 routes without errors.
 - **Dependencies:** Zero new external runtime dependencies added.
-- **Screenshots:** Captured and saved to `docs/ui-overhaul/screens/phase-1/`:
-  - `home_1280px.png` (Desktop 1280px - 56px header, Nunito headings, Inter body)
-  - `home_768px.png` (Tablet 768px - Responsive header collapse)
-  - `home_390px.png` (Mobile 390px - Compact mobile header)
-  - `teen_1280px.png` (Teen page with sticky 56px header)
-  - `parent_1280px.png` (Parent page with sticky 56px header)

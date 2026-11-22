@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Lightbulb, Footprints, BookOpen, CheckCircle2, ChevronRight, Award, Sparkles, HelpCircle } from 'lucide-react';
+import { Lightbulb, Footprints, BookOpen, CheckCircle2, Award, Sparkles } from 'lucide-react';
+import Button from '@/components/ui/Button';
 
 interface ScaffoldData {
   problem: string;
@@ -95,76 +96,77 @@ export default function ScaffoldHintSystem() {
   };
 
   return (
-    <div className="bg-white rounded-3xl border border-stone-200 shadow-sm p-6 mb-8">
+    <div className="bg-white rounded-3xl border-2 border-stone-200 shadow-xs p-6 sm:p-8 mb-8">
       {/* Title Header */}
       <div className="text-center max-w-2xl mx-auto mb-6">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold uppercase tracking-wider mb-2">
-          <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] text-xs font-heading font-extrabold uppercase tracking-wider mb-2">
+          <Sparkles className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
           Help That Builds Confidence
         </span>
-        <h2 className="text-2xl font-black text-stone-900 tracking-tight">
+        <h2 className="text-2xl sm:text-3xl font-heading font-black text-[#1F2937] tracking-tight">
           3-Layer Hint System
         </h2>
-        <p className="text-xs text-stone-500 mt-1 font-medium">
-          Get the right level of help, when you need it. From a gentle nudge to a full walkthrough—you're in control.
+        <p className="text-xs sm:text-sm text-[#4B5563] mt-1 font-medium">
+          Get the right level of help, when you need it. From a gentle nudge to a full walkthrough—you&apos;re in control.
         </p>
       </div>
 
-      {/* Preset or Custom Problem Input */}
-      <div className="max-w-xl mx-auto mb-6 flex gap-2">
+      {/* Problem Input & Generator */}
+      <div className="max-w-xl mx-auto mb-8 flex gap-2.5">
         <input
           type="text"
           value={customProblem}
           onChange={(e) => setCustomProblem(e.target.value)}
           placeholder="Try another problem (e.g. 2x² + 7x + 3 or momentum collision)..."
-          className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          className="flex-1 min-h-[44px] bg-stone-50 border-2 border-stone-300 rounded-xl px-4 py-2 text-sm text-[#1F2937] font-medium placeholder:text-stone-400 focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100"
         />
-        <button
+        <Button
+          variant="primary"
           onClick={handleGenerateCustom}
           disabled={loading || !customProblem.trim()}
-          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2 rounded-xl transition shadow-xs"
+          size="md"
         >
           {loading ? 'Scaffolding...' : 'Generate Hints'}
-        </button>
+        </Button>
       </div>
 
-      {/* 3-Column Progressive Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6">
+      {/* 3 Hint Cards Vertical Stack */}
+      <div className="space-y-4 mb-6">
         {/* Layer 1: Nudge */}
         <div
           onClick={() => setActiveLayer(1)}
-          className={`cursor-pointer rounded-2xl border transition-all p-5 flex flex-col justify-between ${
+          className={`cursor-pointer rounded-2xl border-2 transition-all p-5 relative overflow-hidden border-l-[6px] ${
             activeLayer === 1
-              ? 'border-emerald-500 bg-emerald-50/40 ring-2 ring-emerald-500/20 shadow-md'
-              : 'border-stone-200 bg-white hover:border-stone-300'
+              ? 'border-l-[#2563EB] border-[#93C5FD] bg-[#EFF6FF] ring-2 ring-blue-200'
+              : 'border-l-[#93C5FD] border-stone-200 bg-white hover:bg-stone-50'
           }`}
         >
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-xl bg-[#DBEAFE] text-[#1E40AF] flex items-center justify-center font-heading font-black text-xs">
                 1
               </span>
-              <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                <Lightbulb className="w-4 h-4 text-emerald-600" /> Nudge
+              <span className="text-sm font-heading font-black text-[#1E40AF] flex items-center gap-1.5">
+                <Lightbulb className="w-4 h-4 text-[#2563EB]" aria-hidden="true" /> Nudge
               </span>
             </div>
-            <p className="text-[11px] text-stone-500 mb-3">{scaffold.layer1_nudge.title}</p>
-
-            <div className="bg-white/80 border border-stone-200/90 rounded-xl p-3 mb-3">
-              <span className="text-[10px] uppercase font-bold text-stone-400 block mb-1">Example</span>
-              <p className="text-xs font-semibold text-stone-900">{scaffold.problem}</p>
-            </div>
-
-            <div className="bg-emerald-100/60 border border-emerald-200 rounded-xl p-3.5 mb-3">
-              <span className="text-[10px] uppercase font-bold text-emerald-800 block mb-1">💡 Your Nudge</span>
-              <p className="text-xs font-medium text-emerald-950 leading-relaxed">
-                {scaffold.layer1_nudge.hint}
-              </p>
-            </div>
+            <span className="text-xs text-[#4B5563] font-medium">{scaffold.layer1_nudge.title}</span>
           </div>
 
-          <div className="pt-3 border-t border-stone-200/60 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <div className="bg-white border border-stone-200 rounded-xl p-3 mb-2.5">
+            <span className="text-[10px] uppercase font-heading font-bold text-[#6B7280] block mb-0.5">Example</span>
+            <p className="text-xs font-semibold text-[#1F2937]">{scaffold.problem}</p>
+          </div>
+
+          <div className="bg-[#DBEAFE]/70 border border-[#93C5FD] rounded-xl p-3 mb-2.5">
+            <span className="text-[10px] uppercase font-heading font-black text-[#1E40AF] block mb-0.5">💡 Your Nudge</span>
+            <p className="text-xs text-[#1E40AF] font-medium leading-relaxed">
+              {scaffold.layer1_nudge.hint}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
             <span>{scaffold.layer1_nudge.tag}</span>
           </div>
         </div>
@@ -172,137 +174,133 @@ export default function ScaffoldHintSystem() {
         {/* Layer 2: Guided Hint */}
         <div
           onClick={() => setActiveLayer(2)}
-          className={`cursor-pointer rounded-2xl border transition-all p-5 flex flex-col justify-between ${
+          className={`cursor-pointer rounded-2xl border-2 transition-all p-5 relative overflow-hidden border-l-[6px] ${
             activeLayer === 2
-              ? 'border-blue-500 bg-blue-50/40 ring-2 ring-blue-500/20 shadow-md'
-              : 'border-stone-200 bg-white hover:border-stone-300'
+              ? 'border-l-[#1D4ED8] border-[#93C5FD] bg-[#EFF6FF] ring-2 ring-blue-200'
+              : 'border-l-[#60A5FA] border-stone-200 bg-white hover:bg-stone-50'
           }`}
         >
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-xs">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-xl bg-[#DBEAFE] text-[#1E40AF] flex items-center justify-center font-heading font-black text-xs">
                 2
               </span>
-              <span className="text-xs font-bold text-blue-800 flex items-center gap-1.5">
-                <Footprints className="w-4 h-4 text-blue-600" /> Guided Hint
+              <span className="text-sm font-heading font-black text-[#1E40AF] flex items-center gap-1.5">
+                <Footprints className="w-4 h-4 text-[#1D4ED8]" aria-hidden="true" /> Guided Hint
               </span>
             </div>
-            <p className="text-[11px] text-stone-500 mb-3">{scaffold.layer2_guided.title}</p>
-
-            <div className="bg-white/80 border border-stone-200/90 rounded-xl p-3 mb-3">
-              <span className="text-[10px] uppercase font-bold text-stone-400 block mb-1">Example</span>
-              <p className="text-xs font-semibold text-stone-900">{scaffold.problem}</p>
-            </div>
-
-            <div className="bg-blue-100/60 border border-blue-200 rounded-xl p-3.5 mb-3">
-              <span className="text-[10px] uppercase font-bold text-blue-800 block mb-1">🪜 Guided Step</span>
-              <p className="text-xs font-medium text-blue-950 leading-relaxed font-mono">
-                {scaffold.layer2_guided.hint}
-              </p>
-            </div>
+            <span className="text-xs text-[#4B5563] font-medium">{scaffold.layer2_guided.title}</span>
           </div>
 
-          <div className="pt-3 border-t border-stone-200/60 flex items-center gap-1.5 text-[11px] font-semibold text-blue-700">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <div className="bg-white border border-stone-200 rounded-xl p-3 mb-2.5">
+            <span className="text-[10px] uppercase font-heading font-bold text-[#6B7280] block mb-0.5">Example</span>
+            <p className="text-xs font-semibold text-[#1F2937]">{scaffold.problem}</p>
+          </div>
+
+          <div className="bg-[#DBEAFE]/70 border border-[#93C5FD] rounded-xl p-3 mb-2.5">
+            <span className="text-[10px] uppercase font-heading font-black text-[#1E40AF] block mb-0.5">🪜 Guided Step</span>
+            <p className="text-xs text-[#1E40AF] font-mono font-medium leading-relaxed">
+              {scaffold.layer2_guided.hint}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
             <span>{scaffold.layer2_guided.tag}</span>
           </div>
         </div>
 
-        {/* Layer 3: Full Solution */}
+        {/* Layer 3: Full Solution (Outlined Card) */}
         <div
           onClick={() => setActiveLayer(3)}
-          className={`cursor-pointer rounded-2xl border transition-all p-5 flex flex-col justify-between ${
+          className={`cursor-pointer rounded-2xl border-2 transition-all p-5 relative overflow-hidden border-l-[6px] ${
             activeLayer === 3
-              ? 'border-indigo-500 bg-indigo-50/40 ring-2 ring-indigo-500/20 shadow-md'
-              : 'border-stone-200 bg-white hover:border-stone-300'
+              ? 'border-l-[#1E40AF] border-[#2563EB] bg-white ring-2 ring-blue-200'
+              : 'border-l-[#3B82F6] border-stone-200 bg-white hover:bg-stone-50'
           }`}
         >
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold text-xs">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-xl bg-[#EDE9FE] text-[#5B21B6] flex items-center justify-center font-heading font-black text-xs">
                 3
               </span>
-              <span className="text-xs font-bold text-indigo-800 flex items-center gap-1.5">
-                <BookOpen className="w-4 h-4 text-indigo-600" /> Full Solution
+              <span className="text-sm font-heading font-black text-[#5B21B6] flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-[#7C3AED]" aria-hidden="true" /> Full Solution
               </span>
             </div>
-            <p className="text-[11px] text-stone-500 mb-3">{scaffold.layer3_solution.title}</p>
-
-            <div className="bg-white/80 border border-stone-200/90 rounded-xl p-3 mb-3">
-              <span className="text-[10px] uppercase font-bold text-stone-400 block mb-1">Example</span>
-              <p className="text-xs font-semibold text-stone-900">{scaffold.problem}</p>
-            </div>
-
-            <div className="bg-indigo-100/60 border border-indigo-200 rounded-xl p-3.5 mb-3">
-              <span className="text-[10px] uppercase font-bold text-indigo-800 block mb-1">📖 Full Solution</span>
-              <pre className="text-xs font-medium text-indigo-950 font-mono whitespace-pre-wrap leading-relaxed">
-                {scaffold.layer3_solution.hint}
-              </pre>
-            </div>
+            <span className="text-xs text-[#4B5563] font-medium">{scaffold.layer3_solution.title}</span>
           </div>
 
-          <div className="pt-3 border-t border-stone-200/60 flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <div className="bg-stone-50 border border-stone-200 rounded-xl p-3 mb-2.5">
+            <span className="text-[10px] uppercase font-heading font-bold text-[#6B7280] block mb-0.5">Example</span>
+            <p className="text-xs font-semibold text-[#1F2937]">{scaffold.problem}</p>
+          </div>
+
+          <div className="bg-stone-50 border border-stone-300 rounded-xl p-3.5 mb-2.5">
+            <span className="text-[10px] uppercase font-heading font-black text-[#1F2937] block mb-0.5">📖 Full Solution</span>
+            <pre className="text-xs font-mono font-medium text-[#1F2937] whitespace-pre-wrap leading-relaxed">
+              {scaffold.layer3_solution.hint}
+            </pre>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#166534]">
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
             <span>{scaffold.layer3_solution.tag}</span>
           </div>
         </div>
       </div>
 
-      {/* Control Buttons & Reward CTA */}
-      <div className="bg-stone-50 border border-stone-200/90 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* Sticky Action Bar (You're in control) */}
+      <div className="sticky bottom-4 z-20 bg-white/95 backdrop-blur-md border-2 border-stone-200 rounded-2xl p-4 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <Award className="w-4 h-4 text-amber-600" />
-          <span className="text-xs font-bold text-stone-700">
-            You're in control: Choose the hint level that's right for you.
+          <Award className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
+          <span className="text-xs font-heading font-bold text-[#1F2937]">
+            You&apos;re in control: Choose the hint level that&apos;s right for you.
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+          <Button
+            variant={activeLayer === 1 ? 'primary' : 'secondary'}
+            size="sm"
             onClick={() => setActiveLayer(1)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-              activeLayer === 1
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
-            }`}
           >
-            <Lightbulb className="w-3.5 h-3.5" /> Try it yourself (Nudge)
-          </button>
+            <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+            Try it yourself (Nudge)
+          </Button>
 
-          <button
+          <Button
+            variant={activeLayer === 2 ? 'primary' : 'secondary'}
+            size="sm"
             onClick={() => setActiveLayer(2)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-              activeLayer === 2
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
-            }`}
           >
-            <Footprints className="w-3.5 h-3.5" /> Learn step-by-step
-          </button>
+            <Footprints className="w-3.5 h-3.5" aria-hidden="true" />
+            Learn step-by-step
+          </Button>
 
-          <button
+          <Button
+            variant={activeLayer === 3 ? 'primary' : 'secondary'}
+            size="sm"
             onClick={() => setActiveLayer(3)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-              activeLayer === 3
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-100'
-            }`}
           >
-            <BookOpen className="w-3.5 h-3.5" /> Full solution
-          </button>
+            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+            Full solution
+          </Button>
 
-          <button
+          <Button
+            variant="reward"
+            size="sm"
             onClick={handleSolved}
-            className="ml-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl transition shadow-xs flex items-center gap-1"
+            className="sm:ml-2"
           >
             I Solved It! ✓
-          </button>
+          </Button>
         </div>
       </div>
 
       {solvedMessage && (
-        <div className="mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold flex items-center gap-2">
-          <Award className="w-4 h-4 text-amber-600" />
+        <div className="mt-4 p-4 rounded-xl bg-[#FEF3C7] border-2 border-[#FDE68A] text-[#92400E] text-xs font-heading font-black flex items-center gap-2">
+          <Award className="w-5 h-5 text-[#D97706] shrink-0" aria-hidden="true" />
           <span>{solvedMessage}</span>
         </div>
       )}

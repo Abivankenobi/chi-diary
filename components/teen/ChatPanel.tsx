@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, Bot, User, Sparkles, MessageCircle, AlertCircle, RefreshCw } from 'lucide-react';
+import { Send, RefreshCw } from 'lucide-react';
 import MentorDialog from './MentorDialog';
 import { CHARACTERS } from '@/lib/characters';
 
@@ -19,6 +19,12 @@ interface ChatMessage {
   createdAt: string;
 }
 
+const AVATAR_RINGS: Record<string, string> = {
+  moss: 'ring-4 ring-[#22C55E]/40 border-[#15803D]',
+  nova: 'ring-4 ring-[#8B5CF6]/40 border-[#7C3AED]',
+  pip: 'ring-4 ring-[#0EA5E9]/40 border-[#0284C7]',
+};
+
 export default function ChatPanel({ characterId, diaryContext, onClearDiaryContext }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
@@ -27,6 +33,7 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const character = CHARACTERS[characterId] || CHARACTERS.moss;
+  const avatarRing = AVATAR_RINGS[characterId] || 'border-stone-300';
 
   useEffect(() => {
     loadChat();
@@ -111,53 +118,58 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
   };
 
   return (
-    <div className="flex flex-col h-[650px] bg-white rounded-2xl border border-stone-200/90 shadow-sm overflow-hidden">
+    <div className="flex flex-col h-[650px] bg-white rounded-2xl border-2 border-stone-200 shadow-xs overflow-hidden">
       {/* Header */}
-      <div className="px-5 py-3.5 border-b border-stone-200 bg-stone-50/70 flex items-center justify-between">
+      <div className="px-5 py-3.5 border-b-2 border-stone-100 bg-stone-50/70 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white border border-stone-200 flex items-center justify-center text-xl shadow-xs">
+          <div className={`w-10 h-10 rounded-xl bg-white border-2 ${avatarRing} flex items-center justify-center text-xl shadow-xs shrink-0`}>
             {character.avatar}
           </div>
           <div>
-            <h3 className="font-bold text-stone-900 text-sm flex items-center gap-1.5">
+            <h3 className="font-heading font-black text-[#1F2937] text-sm flex items-center gap-1.5">
               Chatting with {character.name}
             </h3>
-            <p className="text-xs text-stone-500 font-medium">
+            <p className="text-xs text-[#4B5563] font-medium">
               {character.style}
             </p>
           </div>
         </div>
 
         <button
+          type="button"
           onClick={loadChat}
           title="Refresh chat"
-          className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 rounded-lg transition-colors"
+          aria-label="Refresh chat history"
+          className="w-10 h-10 inline-flex items-center justify-center text-stone-400 hover:text-[#1F2937] hover:bg-stone-200/60 rounded-xl transition-colors"
         >
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
 
       {/* Messages Feed */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-stone-50/30">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-[#F8FAFC]">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-stone-500">
-            <span className="text-3xl mb-2">{character.avatar}</span>
-            <p className="text-sm font-semibold text-stone-800">
+          <div className="h-full flex flex-col items-center justify-center text-center p-6 text-[#4B5563]">
+            <span className="text-4xl mb-3">{character.avatar}</span>
+            <p className="text-base font-heading font-black text-[#1F2937]">
               Say hello to {character.name}!
             </p>
-            <p className="text-xs text-stone-500 max-w-xs mt-1">
+            <p className="text-xs text-[#4B5563] max-w-sm mt-1.5 leading-relaxed">
               Ask for hints on a tricky concept, review your study notebook pointers, or explore practice problems together.
             </p>
-            <div className="flex flex-wrap gap-2 justify-center mt-4">
+            {/* Prompt Chips Above Composer */}
+            <div className="flex flex-wrap gap-2 justify-center mt-5">
               <button
+                type="button"
                 onClick={() => handleSendMessage("Can you explain how momentum works in physics?")}
-                className="text-xs bg-white border border-stone-200 hover:border-emerald-300 text-stone-700 font-medium px-3 py-1.5 rounded-full shadow-2xs"
+                className="text-xs font-heading font-bold bg-white border-2 border-stone-200 hover:border-[#15803D] hover:bg-[#DCFCE7] text-[#1F2937] px-3.5 py-2 rounded-full shadow-2xs transition-all active:scale-95"
               >
                 Explain a physics concept
               </button>
               <button
+                type="button"
                 onClick={() => handleSendMessage("I feel overwhelmed with school this week.")}
-                className="text-xs bg-white border border-stone-200 hover:border-emerald-300 text-stone-700 font-medium px-3 py-1.5 rounded-full shadow-2xs"
+                className="text-xs font-heading font-bold bg-white border-2 border-stone-200 hover:border-[#15803D] hover:bg-[#DCFCE7] text-[#1F2937] px-3.5 py-2 rounded-full shadow-2xs transition-all active:scale-95"
               >
                 Reflect on school stress
               </button>
@@ -184,23 +196,23 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
                 className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
               >
                 {!isUser && (
-                  <div className="w-8 h-8 rounded-xl bg-white border border-stone-200 shadow-2xs flex items-center justify-center text-base flex-shrink-0">
+                  <div className={`w-8 h-8 rounded-xl bg-white border-2 ${avatarRing} shadow-2xs flex items-center justify-center text-base shrink-0 self-end`}>
                     {character.avatar}
                   </div>
                 )}
 
                 <div
-                  className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-2xs ${
+                  className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                     isUser
-                      ? 'bg-emerald-600 text-white rounded-br-none'
-                      : 'bg-white border border-stone-200 text-stone-800 rounded-bl-none'
+                      ? 'bg-[#15803D] text-white rounded-br-none shadow-xs font-medium'
+                      : 'bg-stone-100 border border-stone-200 text-[#1F2937] rounded-bl-none shadow-2xs'
                   }`}
                 >
                   <p className="whitespace-pre-wrap">{m.content}</p>
                 </div>
 
                 {isUser && (
-                  <div className="w-8 h-8 rounded-xl bg-stone-200 text-stone-700 flex items-center justify-center text-xs font-bold flex-shrink-0">
+                  <div className="w-8 h-8 rounded-xl bg-stone-200 border border-stone-300 text-[#1F2937] flex items-center justify-center text-xs font-heading font-black shrink-0 self-end">
                     Alex
                   </div>
                 )}
@@ -210,15 +222,15 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
         )}
 
         {isLoading && (
-          <div className="flex gap-3 items-center text-stone-400 text-xs italic">
-            <div className="w-8 h-8 rounded-xl bg-white border border-stone-200 flex items-center justify-center text-base">
+          <div className="flex gap-3 items-center text-[#4B5563] text-xs italic">
+            <div className={`w-8 h-8 rounded-xl bg-white border-2 ${avatarRing} flex items-center justify-center text-base`}>
               {character.avatar}
             </div>
-            <div className="bg-white border border-stone-200 rounded-2xl px-4 py-2.5 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse delay-75"></span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse delay-150"></span>
-              <span className="ml-1 text-stone-500 font-medium">{character.name} is thinking...</span>
+            <div className="bg-white border-2 border-stone-200 rounded-2xl px-4 py-2.5 flex items-center gap-1.5 shadow-2xs">
+              <span className="w-2 h-2 rounded-full bg-[#15803D] animate-pulse"></span>
+              <span className="w-2 h-2 rounded-full bg-[#15803D] animate-pulse delay-75"></span>
+              <span className="w-2 h-2 rounded-full bg-[#15803D] animate-pulse delay-150"></span>
+              <span className="ml-1 text-[#4B5563] font-medium">{character.name} is thinking...</span>
             </div>
           </div>
         )}
@@ -226,8 +238,8 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Field */}
-      <div className="p-3 border-t border-stone-200 bg-white">
+      {/* Input Composer */}
+      <div className="p-3.5 border-t-2 border-stone-100 bg-white">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -240,12 +252,13 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             placeholder={`Message ${character.name}...`}
-            className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-4 py-2.5 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+            className="flex-1 min-h-[44px] bg-stone-50 border-2 border-stone-300 rounded-xl px-4 py-2.5 text-sm text-[#1F2937] placeholder:text-stone-400 focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100"
           />
           <button
             type="submit"
             disabled={!inputText.trim() || isLoading}
-            className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-medium p-2.5 rounded-xl transition-all shadow-xs flex items-center justify-center cursor-pointer disabled:cursor-not-allowed"
+            aria-label="Send message"
+            className="min-h-[44px] min-w-[44px] bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] disabled:bg-stone-200 disabled:border-stone-300 disabled:text-stone-400 text-white font-bold rounded-xl transition-all shadow-xs flex items-center justify-center cursor-pointer disabled:cursor-not-allowed active:border-b-0 active:translate-y-1"
           >
             <Send className="w-4 h-4" />
           </button>
