@@ -83,3 +83,29 @@
 - **Build:** `npm run build` compiled successfully (37/37 routes).
 - **Screenshots:** Captured at 1280px (`home_1280px.png`), 768px (`home_768px.png`), and 390px (`home_390px.png`) in `docs/ui-overhaul/screens/phase-3/`.
 - **Dependencies:** Zero new external dependencies. Zero backend modifications.
+
+---
+
+## Phase 4: Parent Page Restyling Migration Log
+
+**Scope:** Restyle `/parent` into a clean, reassuring Co-Design Policy Center with sticky left anchor rail (`ParentAnchorRail`), top mobile horizontal nav (`ParentMobileNav`), danger-soft `JailbreakReportCard`, gamified `StudyHoursManager`, and 6-subject `SubjectManager`.
+
+### Element & Component Migration Table
+
+| Element / Feature | Source File | Overhaul Location & Anchor | Description & Changes | Status |
+|---|---|---|---|---|
+| **Parent Navigation Rails** | `app/parent/page.tsx` | `components/parent/ParentNav.tsx` | Sticky desktop anchor rail (`w-60`) and mobile horizontally scrollable anchor rail for `#policies`, `#hours`, `#subjects` with smooth scroll integration. | Verified |
+| **Parent Page Header & Provider Panel** | `app/parent/page.tsx` | `app/parent/page.tsx` | Nunito 800 title, Shield icon, tactile Create New Policy button, and collapsible AI Provider configuration panel with accessible inputs. | Verified |
+| **Jailbreak Incident Alert Card** | `components/parent/JailbreakReportCard.tsx` | `#policies` | Restyled from pitch-black block into a high-contrast danger-soft card (`#FEF2F2` background, `#FCA5A5` 2px border, CASI score chip, white quote boxes, and tactile Update Policy button). | Verified |
+| **Currently Active Policy Banner** | `app/parent/page.tsx` | `#policies` | Emerald gradient card with pulsing green status dot, policy version quote, and buttons for "Inspect Policy & Versions" and "Run Red-Team Benchmark". | Verified |
+| **Configured Policies Table** | `app/parent/page.tsx` | `#policies` | High-contrast versioned policies list with `PolicyStatusBadge`, test counts, violation alerts, and tactile "Report" and "Manage & Validate" buttons. | Verified |
+| **Study Hours & Rewards Manager** | `components/parent/StudyHoursManager.tsx` | `#hours` | 48x28 accessible toggle switch for live demo override, 3-up stat cards for Alex (Streak, Stars, Recent events), 24-hr start/end dropdowns, Mon–Sun toggle chips, and Save Study Policy button. | Verified |
+| **Curriculum Subject Manager** | `components/parent/SubjectManager.tsx` | `#subjects` | Responsive grid (3x2 on desktop, 2x3 on tablet, 1-col on mobile) with 6px colored left accent bars (`#3B82F6`, `#10B981`, `#F59E0B`, etc.), color dropdowns, title inputs, focus textareas, and Save All 6 Subjects button. | Verified |
+
+---
+
+### Phase 4 Verification Summary
+- **Tests:** `npm test` passed.
+- **Build:** `npm run build` compiled successfully (37/37 routes).
+- **Screenshots:** Captured at 1280px (`parent_1280px.png`), 768px (`parent_768px.png`), and 390px (`parent_390px.png`) in `docs/ui-overhaul/screens/phase-4/`.
+- **Dependencies:** Zero new external dependencies. Zero backend modifications.

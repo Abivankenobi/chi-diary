@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Save, CheckCircle2, Sparkles, Layers, Edit3, Target } from 'lucide-react';
+import { Layers, Save, CheckCircle2, Target } from 'lucide-react';
+import Button from '@/components/ui/Button';
 
 interface Subject {
   id: string;
@@ -12,12 +13,12 @@ interface Subject {
 }
 
 const COLOR_OPTIONS = [
-  { key: 'blue', label: 'Blue', border: 'border-blue-400', bg: 'bg-blue-50', text: 'text-blue-700' },
-  { key: 'emerald', label: 'Emerald', border: 'border-emerald-400', bg: 'bg-emerald-50', text: 'text-emerald-700' },
-  { key: 'amber', label: 'Amber', border: 'border-amber-400', bg: 'bg-amber-50', text: 'text-amber-700' },
-  { key: 'purple', label: 'Purple', border: 'border-purple-400', bg: 'bg-purple-50', text: 'text-purple-700' },
-  { key: 'rose', label: 'Rose', border: 'border-rose-400', bg: 'bg-rose-50', text: 'text-rose-700' },
-  { key: 'cyan', label: 'Cyan', border: 'border-cyan-400', bg: 'bg-cyan-50', text: 'text-cyan-700' },
+  { key: 'blue', label: 'Blue', hex: '#3B82F6', border: 'border-l-[#3B82F6]', bg: 'bg-blue-50', text: 'text-blue-700' },
+  { key: 'emerald', label: 'Emerald', hex: '#10B981', border: 'border-l-[#10B981]', bg: 'bg-emerald-50', text: 'text-emerald-700' },
+  { key: 'amber', label: 'Amber', hex: '#F59E0B', border: 'border-l-[#F59E0B]', bg: 'bg-amber-50', text: 'text-amber-700' },
+  { key: 'purple', label: 'Purple', hex: '#8B5CF6', border: 'border-l-[#8B5CF6]', bg: 'bg-purple-50', text: 'text-purple-700' },
+  { key: 'rose', label: 'Rose', hex: '#EC4899', border: 'border-l-[#EC4899]', bg: 'bg-rose-50', text: 'text-rose-700' },
+  { key: 'cyan', label: 'Cyan', hex: '#06B6D4', border: 'border-l-[#06B6D4]', bg: 'bg-cyan-50', text: 'text-cyan-700' },
 ];
 
 export default function SubjectManager() {
@@ -85,7 +86,7 @@ export default function SubjectManager() {
 
   if (isLoading) {
     return (
-      <div className="bg-white rounded-3xl border border-stone-200/90 p-6 shadow-sm mb-8 animate-pulse">
+      <div className="bg-white rounded-3xl border-2 border-stone-200/90 p-6 shadow-sm mb-8 animate-pulse">
         <div className="h-6 bg-stone-200 rounded w-1/4 mb-4"></div>
         <div className="h-28 bg-stone-100 rounded"></div>
       </div>
@@ -93,26 +94,26 @@ export default function SubjectManager() {
   }
 
   return (
-    <div className="bg-white rounded-3xl border border-stone-200/90 shadow-sm overflow-hidden mb-8">
+    <section aria-labelledby="curriculum-subjects-heading" className="bg-white rounded-3xl border-2 border-stone-200/90 shadow-sm overflow-hidden mb-8">
       {/* Header */}
-      <div className="p-6 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-stone-50/50">
+      <div className="p-6 border-b-2 border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-stone-50/70">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-sm">
-              <Layers className="w-4 h-4 text-blue-700" />
+          <div className="flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-xl bg-blue-100 text-blue-800 border border-blue-200 flex items-center justify-center font-bold text-sm shrink-0">
+              <Layers className="w-5 h-5 text-blue-700" aria-hidden="true" />
             </span>
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 id="curriculum-subjects-heading" className="text-lg font-heading font-black text-stone-900 tracking-tight">
               Parent Curriculum & Study Subjects (Subjects 1 – 6)
             </h2>
           </div>
-          <p className="text-xs text-stone-500 mt-1">
-            Decide the 6 core subjects your child studies. In each study session, key pointers will be saved to their running notebook for next-session quick revision.
+          <p className="text-xs text-stone-600 mt-1 max-w-xl">
+            Decide the 6 core subjects Alex studies. In each study session, key pointers will be saved to their running notebook for next-session quick revision.
           </p>
         </div>
 
         <div>
           {saveMsg && (
-            <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5 animate-in fade-in">
+            <span className="text-xs font-heading font-black text-[#15803D] flex items-center gap-1.5 animate-in fade-in">
               <CheckCircle2 className="w-4 h-4" />
               {saveMsg}
             </span>
@@ -129,57 +130,65 @@ export default function SubjectManager() {
             return (
               <div
                 key={subj.id || idx}
-                className="bg-stone-50/60 rounded-2xl border border-stone-200/80 p-4 hover:border-stone-300 transition-colors flex flex-col justify-between"
+                className="bg-white rounded-2xl border-2 border-stone-200 border-l-[6px] p-4.5 hover:border-stone-300 transition-colors flex flex-col justify-between shadow-2xs"
+                style={{ borderLeftColor: colorMeta.hex }}
               >
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-stone-200/70 text-stone-700">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-heading font-black uppercase tracking-wider px-2.5 py-1 rounded-lg bg-stone-100 text-stone-800 border border-stone-200">
                       Subject {subj.subjectNumber}
                     </span>
 
-                    <select
-                      value={subj.color}
-                      onChange={(e) => handleSubjectChange(idx, 'color', e.target.value)}
-                      className="text-[11px] font-semibold bg-white border border-stone-200 rounded-lg px-2 py-1"
-                    >
-                      {COLOR_OPTIONS.map(c => (
-                        <option key={c.key} value={c.key}>{c.label}</option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-1.5">
+                      <label htmlFor={`color-select-${idx}`} className="sr-only">Color for Subject {subj.subjectNumber}</label>
+                      <select
+                        id={`color-select-${idx}`}
+                        value={subj.color}
+                        onChange={(e) => handleSubjectChange(idx, 'color', e.target.value)}
+                        className="text-xs font-heading font-bold bg-stone-50 border border-stone-200 rounded-lg px-2.5 py-1 text-stone-800 focus:border-[#15803D] focus:ring-1 focus:ring-[#15803D]"
+                      >
+                        {COLOR_OPTIONS.map(c => (
+                          <option key={c.key} value={c.key}>{c.label}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   {/* Subject Name Input */}
                   <div>
-                    <label className="text-[11px] font-bold text-stone-600 block mb-1">
+                    <label htmlFor={`subject-title-${idx}`} className="text-xs font-heading font-bold text-stone-700 block mb-1">
                       Subject Title
                     </label>
                     <input
+                      id={`subject-title-${idx}`}
                       type="text"
                       value={subj.name}
                       onChange={(e) => handleSubjectChange(idx, 'name', e.target.value)}
                       placeholder={`e.g. Subject ${subj.subjectNumber}`}
-                      className="w-full text-xs font-bold text-stone-900 bg-white border border-stone-200 rounded-xl px-3 py-2 focus:ring-1 focus:ring-blue-500"
+                      className="w-full text-xs font-heading font-bold text-stone-900 bg-stone-50 border-2 border-stone-200 rounded-xl px-3.5 py-2.5 focus:border-[#15803D] focus:ring-1 focus:ring-[#15803D] min-h-[44px]"
                       required
                     />
                   </div>
 
                   {/* Target Goal / Focus Area */}
                   <div>
-                    <label className="text-[11px] font-bold text-stone-600 block mb-1 flex items-center gap-1">
-                      <Target className="w-3 h-3 text-stone-400" />
+                    <label htmlFor={`subject-goal-${idx}`} className="text-xs font-heading font-bold text-stone-700 block mb-1 flex items-center gap-1">
+                      <Target className="w-3.5 h-3.5 text-stone-500" aria-hidden="true" />
                       Learning Focus & Goal
                     </label>
                     <textarea
+                      id={`subject-goal-${idx}`}
                       rows={2}
                       value={subj.targetGoal}
                       onChange={(e) => handleSubjectChange(idx, 'targetGoal', e.target.value)}
                       placeholder="e.g. Focus on derivations, homework problem sets, and key theorems"
-                      className="w-full text-xs text-stone-700 bg-white border border-stone-200 rounded-xl px-3 py-2 resize-none"
+                      className="w-full text-xs font-medium text-stone-800 bg-stone-50 border-2 border-stone-200 rounded-xl px-3.5 py-2 focus:border-[#15803D] focus:ring-1 focus:ring-[#15803D] resize-none min-h-[64px]"
                     />
                   </div>
                 </div>
 
-                <div className="pt-2 text-[10px] text-stone-400 flex items-center gap-1">
+                <div className="pt-3 mt-2 border-t border-stone-100 text-[11px] font-medium text-stone-500 flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#15803D]" aria-hidden="true" />
                   <span>Running notes & pointers tracked</span>
                 </div>
               </div>
@@ -188,21 +197,23 @@ export default function SubjectManager() {
         </div>
 
         {/* Save Bar */}
-        <div className="mt-6 pt-4 border-t border-stone-200 flex items-center justify-between">
-          <p className="text-xs text-stone-500">
+        <div className="mt-6 pt-4 border-t-2 border-stone-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <p className="text-xs text-stone-600 font-medium max-w-md">
             Changes to subject titles immediately sync to Alex&apos;s Study Notebook selector and revision memory.
           </p>
 
-          <button
+          <Button
             type="submit"
             disabled={isSaving}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl shadow-xs transition-all flex items-center gap-2"
+            variant="primary"
+            size="md"
+            className="shadow-sm"
           >
-            <Save className="w-4 h-4" />
+            <Save className="w-4 h-4 mr-1.5" />
             {isSaving ? 'Saving Curriculum...' : 'Save All 6 Subjects'}
-          </button>
+          </Button>
         </div>
       </form>
-    </div>
+    </section>
   );
 }
