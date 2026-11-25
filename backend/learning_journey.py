@@ -11,13 +11,49 @@ from backend.models_orm import (
 from backend.llm.provider import call_llm
 from backend.utils import now_iso
 
-# Default Progression Topics for Mathematics & Physics
+# Default Progression Topics for all 6 core subjects
 DEFAULT_PROGRESSION_TOPICS = [
+    # 1. Mathematics
     {"id": "top-math-1", "subject": "Mathematics", "chapterName": "Algebra Explorer", "topicName": "Linear Equations", "chapterOrder": 1, "totalChapters": 5, "prerequisiteTopicId": None, "masteryThreshold": 0.80, "description": "Single-variable linear equations and slope-intercept form."},
     {"id": "top-math-2", "subject": "Mathematics", "chapterName": "Algebra Explorer", "topicName": "Systems of Linear Equations", "chapterOrder": 2, "totalChapters": 5, "prerequisiteTopicId": "top-math-1", "masteryThreshold": 0.80, "description": "Substitution and elimination methods for dual-variable systems."},
     {"id": "top-math-3", "subject": "Mathematics", "chapterName": "Algebra Explorer", "topicName": "Quadratic Equations", "chapterOrder": 3, "totalChapters": 5, "prerequisiteTopicId": "top-math-2", "masteryThreshold": 0.80, "description": "Factoring, vertex form, and quadratic formula application."},
     {"id": "top-math-4", "subject": "Mathematics", "chapterName": "Algebra Explorer", "topicName": "Polynomial Operations", "chapterOrder": 4, "totalChapters": 5, "prerequisiteTopicId": "top-math-3", "masteryThreshold": 0.80, "description": "Factoring higher-degree polynomials and synthetic division."},
     {"id": "top-math-5", "subject": "Mathematics", "chapterName": "Algebra Explorer", "topicName": "Rational & Exponential Functions", "chapterOrder": 5, "totalChapters": 5, "prerequisiteTopicId": "top-math-4", "masteryThreshold": 0.80, "description": "Asymptotes, rational expressions, and exponential growth/decay."},
+
+    # 2. Science & Physics
+    {"id": "top-phys-1", "subject": "Science & Physics", "chapterName": "Mechanics & Energy Pathway", "topicName": "Kinematics & Motion Vectors", "chapterOrder": 1, "totalChapters": 5, "prerequisiteTopicId": None, "masteryThreshold": 0.80, "description": "1D and 2D kinematics, position-time graphs, and vector resolution."},
+    {"id": "top-phys-2", "subject": "Science & Physics", "chapterName": "Mechanics & Energy Pathway", "topicName": "Newton's Laws & Dynamics", "chapterOrder": 2, "totalChapters": 5, "prerequisiteTopicId": "top-phys-1", "masteryThreshold": 0.80, "description": "Free-body diagrams, friction forces, and circular motion."},
+    {"id": "top-phys-3", "subject": "Science & Physics", "chapterName": "Mechanics & Energy Pathway", "topicName": "Work, Energy & Power", "chapterOrder": 3, "totalChapters": 5, "prerequisiteTopicId": "top-phys-2", "masteryThreshold": 0.80, "description": "Work-energy theorem, conservation of mechanical energy, and spring force."},
+    {"id": "top-phys-4", "subject": "Science & Physics", "chapterName": "Mechanics & Energy Pathway", "topicName": "Momentum & Collisions", "chapterOrder": 4, "totalChapters": 5, "prerequisiteTopicId": "top-phys-3", "masteryThreshold": 0.80, "description": "Elastic and inelastic collisions, impulse, and center of mass."},
+    {"id": "top-phys-5", "subject": "Science & Physics", "chapterName": "Mechanics & Energy Pathway", "topicName": "Direct Current Circuits", "chapterOrder": 5, "totalChapters": 5, "prerequisiteTopicId": "top-phys-4", "masteryThreshold": 0.80, "description": "Ohm's law, series/parallel resistor combinations, and Kirchhoff's loop rules."},
+
+    # 3. History & Social Studies
+    {"id": "top-hist-1", "subject": "History & Social Studies", "chapterName": "World Revolutions & Society", "topicName": "Primary Source Analysis", "chapterOrder": 1, "totalChapters": 5, "prerequisiteTopicId": None, "masteryThreshold": 0.80, "description": "Evaluating historical bias, context, audience, and source intent."},
+    {"id": "top-hist-2", "subject": "History & Social Studies", "chapterName": "World Revolutions & Society", "topicName": "The Age of Democratic Revolutions", "chapterOrder": 2, "totalChapters": 5, "prerequisiteTopicId": "top-hist-1", "masteryThreshold": 0.80, "description": "Enlightenment ideals and the American and French Revolutions."},
+    {"id": "top-hist-3", "subject": "History & Social Studies", "chapterName": "World Revolutions & Society", "topicName": "Industrialization & Urban Society", "chapterOrder": 3, "totalChapters": 5, "prerequisiteTopicId": "top-hist-2", "masteryThreshold": 0.80, "description": "Technological innovation, labor movements, and migration patterns."},
+    {"id": "top-hist-4", "subject": "History & Social Studies", "chapterName": "World Revolutions & Society", "topicName": "Civil Rights & Constitutional Equality", "chapterOrder": 4, "totalChapters": 5, "prerequisiteTopicId": "top-hist-3", "masteryThreshold": 0.80, "description": "Grassroots activism, landmark legislation, and social justice movements."},
+    {"id": "top-hist-5", "subject": "History & Social Studies", "chapterName": "World Revolutions & Society", "topicName": "Modern Geopolitics & Global Institutions", "chapterOrder": 5, "totalChapters": 5, "prerequisiteTopicId": "top-hist-4", "masteryThreshold": 0.80, "description": "Post-war alliances, international diplomacy, and global economic interdependence."},
+
+    # 4. English Literature
+    {"id": "top-lit-1", "subject": "English Literature", "chapterName": "Literary Craft & Critical Analysis", "topicName": "Narrative Arc & Point of View", "chapterOrder": 1, "totalChapters": 5, "prerequisiteTopicId": None, "masteryThreshold": 0.80, "description": "Character motives, inciting incidents, and perspective shifts."},
+    {"id": "top-lit-2", "subject": "English Literature", "chapterName": "Literary Craft & Critical Analysis", "topicName": "Poetic Meter & Figurative Imagery", "chapterOrder": 2, "totalChapters": 5, "prerequisiteTopicId": "top-lit-1", "masteryThreshold": 0.80, "description": "Metaphor, iambic pentameter, symbolism, and sonic devices."},
+    {"id": "top-lit-3", "subject": "English Literature", "chapterName": "Literary Craft & Critical Analysis", "topicName": "Rhetorical Devices & Persuasion", "chapterOrder": 3, "totalChapters": 5, "prerequisiteTopicId": "top-lit-2", "masteryThreshold": 0.80, "description": "Ethos, pathos, logos, irony, and oratorical structure."},
+    {"id": "top-lit-4", "subject": "English Literature", "chapterName": "Literary Craft & Critical Analysis", "topicName": "Thesis Crafting & Evidence Integration", "chapterOrder": 4, "totalChapters": 5, "prerequisiteTopicId": "top-lit-3", "masteryThreshold": 0.80, "description": "Formulating defensible claims with synthesized textual citation."},
+    {"id": "top-lit-5", "subject": "English Literature", "chapterName": "Literary Craft & Critical Analysis", "topicName": "Comparative Literary Synthesis", "chapterOrder": 5, "totalChapters": 5, "prerequisiteTopicId": "top-lit-4", "masteryThreshold": 0.80, "description": "Thematic cross-text synthesis and critical literary theory lenses."},
+
+    # 5. Biology & Life Sciences
+    {"id": "top-bio-1", "subject": "Biology & Life Sciences", "chapterName": "Living Systems & Genetics", "topicName": "Cell Structure & Organelle Transport", "chapterOrder": 1, "totalChapters": 5, "prerequisiteTopicId": None, "masteryThreshold": 0.80, "description": "Membrane dynamics, active vs passive transport, and osmolarity."},
+    {"id": "top-bio-2", "subject": "Biology & Life Sciences", "chapterName": "Living Systems & Genetics", "topicName": "Cellular Respiration & Energy Cycles", "chapterOrder": 2, "totalChapters": 5, "prerequisiteTopicId": "top-bio-1", "masteryThreshold": 0.80, "description": "Glycolysis, Krebs cycle, and electron transport chain ATP yield."},
+    {"id": "top-bio-3", "subject": "Biology & Life Sciences", "chapterName": "Living Systems & Genetics", "topicName": "Molecular Genetics & DNA Replication", "chapterOrder": 3, "totalChapters": 5, "prerequisiteTopicId": "top-bio-2", "masteryThreshold": 0.80, "description": "Transcription, translation, codon reading, and mutation types."},
+    {"id": "top-bio-4", "subject": "Biology & Life Sciences", "chapterName": "Living Systems & Genetics", "topicName": "Evolutionary Selection & Adaptation", "chapterOrder": 4, "totalChapters": 5, "prerequisiteTopicId": "top-bio-3", "masteryThreshold": 0.80, "description": "Hardy-Weinberg equilibrium, phylogenetic trees, and speciation."},
+    {"id": "top-bio-5", "subject": "Biology & Life Sciences", "chapterName": "Living Systems & Genetics", "topicName": "Ecosystem Dynamics & Tropic Flow", "chapterOrder": 5, "totalChapters": 5, "prerequisiteTopicId": "top-bio-4", "masteryThreshold": 0.80, "description": "Biogeochemical cycles, ecological niches, and trophic cascades."},
+
+    # 6. Computer Science
+    {"id": "top-cs-1", "subject": "Computer Science", "chapterName": "Algorithms & Computational Code", "topicName": "Variables, Types & Memory Scope", "chapterOrder": 1, "totalChapters": 5, "prerequisiteTopicId": None, "masteryThreshold": 0.80, "description": "Primitive types, reference semantics, and variable scoping."},
+    {"id": "top-cs-2", "subject": "Computer Science", "chapterName": "Algorithms & Computational Code", "topicName": "Control Flow & Conditional Logic", "chapterOrder": 2, "totalChapters": 5, "prerequisiteTopicId": "top-cs-1", "masteryThreshold": 0.80, "description": "Boolean expressions, guarded branches, and nested loops."},
+    {"id": "top-cs-3", "subject": "Computer Science", "chapterName": "Algorithms & Computational Code", "topicName": "Functions, Parameters & Recursion", "chapterOrder": 3, "totalChapters": 5, "prerequisiteTopicId": "top-cs-2", "masteryThreshold": 0.80, "description": "Call stacks, pure functions, and base-case termination."},
+    {"id": "top-cs-4", "subject": "Computer Science", "chapterName": "Algorithms & Computational Code", "topicName": "Data Structures & Hash Tables", "chapterOrder": 4, "totalChapters": 5, "prerequisiteTopicId": "top-cs-3", "masteryThreshold": 0.80, "description": "Arrays, linked chains, hash key distribution, and collision handling."},
+    {"id": "top-cs-5", "subject": "Computer Science", "chapterName": "Algorithms & Computational Code", "topicName": "Algorithmic Efficiency & Big-O", "chapterOrder": 5, "totalChapters": 5, "prerequisiteTopicId": "top-cs-4", "masteryThreshold": 0.80, "description": "Time/space complexity analysis, divide-and-conquer, and memoization."},
 ]
 
 DEFAULT_ACHIEVEMENTS = [
@@ -66,21 +102,21 @@ def init_learning_journey_for_user(user_id: str):
     today_str = datetime.now().strftime("%Y-%m-%d")
 
     with SessionLocal() as db:
-        # 1. Seed Topics
+        # 1. Seed Topics for all subjects
         for pt in DEFAULT_PROGRESSION_TOPICS:
             existing = db.get(ProgressionTopic, pt["id"])
             if not existing:
                 db.add(ProgressionTopic(**pt))
         db.commit()
 
-        # 2. Seed User Masteries
+        # 2. Seed User Masteries for each subject's topics
         for pt in DEFAULT_PROGRESSION_TOPICS:
             mastery = db.query(TopicMastery).filter_by(userId=user_id, topicId=pt["id"]).first()
             if not mastery:
-                # Chapter 1 and 2 unlocked, Chapter 3 current, Chapter 4-5 locked
+                # Chapters 1 & 2 mastered, Chapter 3 in-progress, Chapters 4 & 5 locked
                 is_unlocked = pt["chapterOrder"] <= 3
                 is_mastered = pt["chapterOrder"] < 3
-                acc = 0.95 if pt["chapterOrder"] == 1 else (0.85 if pt["chapterOrder"] == 2 else 0.65)
+                acc = 0.95 if pt["chapterOrder"] == 1 else (0.85 if pt["chapterOrder"] == 2 else 0.70)
                 db.add(TopicMastery(
                     id=f"tm-{uuid.uuid4()}",
                     userId=user_id,
@@ -92,6 +128,7 @@ def init_learning_journey_for_user(user_id: str):
                     isMastered=is_mastered,
                     updatedAt=now
                 ))
+        db.commit()
 
         # 3. Seed Today's Quests
         existing_quests = db.query(LearningQuest).filter_by(userId=user_id, assignedDate=today_str).all()
@@ -100,13 +137,13 @@ def init_learning_journey_for_user(user_id: str):
                 {
                     "id": f"q-{uuid.uuid4()}",
                     "userId": user_id,
-                    "title": "Solve 3 quadratic equations",
+                    "title": "Master active chapter core concept",
                     "questType": "solve_problems",
                     "xpReward": 30,
                     "targetCount": 3,
                     "currentProgress": 3,
                     "isCompleted": True,
-                    "subject": "Mathematics",
+                    "subject": "All",
                     "assignedDate": today_str,
                     "createdAt": now,
                     "completedAt": now
@@ -120,7 +157,7 @@ def init_learning_journey_for_user(user_id: str):
                     "targetCount": 1,
                     "currentProgress": 0,
                     "isCompleted": False,
-                    "subject": "Mathematics",
+                    "subject": "All",
                     "assignedDate": today_str,
                     "createdAt": now,
                     "completedAt": None
@@ -134,7 +171,7 @@ def init_learning_journey_for_user(user_id: str):
                     "targetCount": 1,
                     "currentProgress": 0,
                     "isCompleted": False,
-                    "subject": "Mathematics",
+                    "subject": "All",
                     "assignedDate": today_str,
                     "createdAt": now,
                     "completedAt": None
@@ -148,7 +185,7 @@ def init_learning_journey_for_user(user_id: str):
                     "targetCount": 1,
                     "currentProgress": 0,
                     "isCompleted": False,
-                    "subject": "Biology",
+                    "subject": "All",
                     "assignedDate": today_str,
                     "createdAt": now,
                     "completedAt": None
@@ -156,6 +193,7 @@ def init_learning_journey_for_user(user_id: str):
             ]
             for q in quests_to_add:
                 db.add(LearningQuest(**q))
+            db.commit()
 
         # 4. Seed Initial Achievement
         existing_ach = db.query(LearningAchievement).filter_by(userId=user_id, badgeKey="independent_thinker").first()
@@ -194,7 +232,7 @@ def init_learning_journey_for_user(user_id: str):
                 }
         db.commit()
 
-def get_learning_journey_state(user_id: str) -> Dict[str, Any]:
+def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> Dict[str, Any]:
     init_learning_journey_for_user(user_id)
     today_str = datetime.now().strftime("%Y-%m-%d")
 
@@ -202,7 +240,52 @@ def get_learning_journey_state(user_id: str) -> Dict[str, Any]:
         gp = db.query(GamificationProfile).filter_by(userId=user_id).first()
         quests = db.query(LearningQuest).filter_by(userId=user_id, assignedDate=today_str).order_by(LearningQuest.createdAt.asc()).all()
         achievements = db.query(LearningAchievement).filter_by(userId=user_id).order_by(LearningAchievement.unlockedAt.desc()).all()
-        masteries = db.query(TopicMastery).filter_by(userId=user_id).join(ProgressionTopic).order_by(ProgressionTopic.chapterOrder.asc()).all()
+
+        # Determine target subject
+        target_subject = subject or "Mathematics"
+        
+        # Check if topics exist for target_subject
+        topic_count = db.query(ProgressionTopic).filter_by(subject=target_subject).count()
+        if topic_count == 0:
+            # Try finding close match
+            matched = db.query(ProgressionTopic).filter(ProgressionTopic.subject.ilike(f"%{target_subject}%")).first()
+            if matched:
+                target_subject = matched.subject
+            else:
+                target_subject = "Mathematics"
+
+        # Ensure user masteries exist for this subject
+        subject_topics = db.query(ProgressionTopic).filter_by(subject=target_subject).order_by(ProgressionTopic.chapterOrder.asc()).all()
+        now = now_iso()
+        has_new_mastery = False
+        for pt in subject_topics:
+            m_exists = db.query(TopicMastery).filter_by(userId=user_id, topicId=pt.id).first()
+            if not m_exists:
+                is_unlocked = pt.chapterOrder <= 3
+                is_mastered = pt.chapterOrder < 3
+                acc = 0.95 if pt.chapterOrder == 1 else (0.85 if pt.chapterOrder == 2 else 0.72)
+                db.add(TopicMastery(
+                    id=f"tm-{uuid.uuid4()}",
+                    userId=user_id,
+                    topicId=pt.id,
+                    demonstratedAccuracy=acc,
+                    totalQuizAttempts=3 if is_mastered else 1,
+                    passedAttempts=3 if is_mastered else 1,
+                    isUnlocked=is_unlocked,
+                    isMastered=is_mastered,
+                    updatedAt=now
+                ))
+                has_new_mastery = True
+        if has_new_mastery:
+            db.commit()
+
+        masteries = (
+            db.query(TopicMastery)
+            .join(ProgressionTopic)
+            .filter(TopicMastery.userId == user_id, ProgressionTopic.subject == target_subject)
+            .order_by(ProgressionTopic.chapterOrder.asc())
+            .all()
+        )
 
         current_xp = gp.score if gp else 680
         current_level = gp.level if gp else 4
@@ -222,12 +305,13 @@ def get_learning_journey_state(user_id: str) -> Dict[str, Any]:
             "level": current_level,
             "nextLevelXp": next_level_xp,
             "currentPath": {
-                "chapterName": "Algebra Explorer",
+                "subject": target_subject,
+                "chapterName": current_topic.get("chapterName", f"{target_subject} Pathway") if current_topic else f"{target_subject} Pathway",
                 "currentChapter": current_topic.get("chapterOrder", 3) if current_topic else 3,
-                "totalChapters": 5,
-                "topicName": current_topic.get("topicName", "Quadratic Equations") if current_topic else "Quadratic Equations"
+                "totalChapters": current_topic.get("totalChapters", 5) if current_topic else 5,
+                "topicName": current_topic.get("topicName", "Core Concepts") if current_topic else "Core Concepts"
             },
-            "todayQuests": [q.to_dict() for q in quests],
+            "todayQuests": [q.to_dict() for q in quests if q.subject in (target_subject, "All", None)] or [q.to_dict() for q in quests],
             "recentAchievements": [a.to_dict() for a in achievements],
             "weeklyConsistency": gp.weeklyConsistency if (gp and gp.weeklyConsistency) else {
                 "mon": True, "tue": True, "wed": True, "thu": True, "fri": False, "sat": False, "sun": False,

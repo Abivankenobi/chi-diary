@@ -35,13 +35,104 @@ interface ProgressionTopic {
   isMastered: boolean;
 }
 
+interface SubjectItem {
+  id: string;
+  subjectNumber: number;
+  name: string;
+  targetGoal: string;
+  color: string;
+}
+
+const THEME_ACCENTS: Record<string, {
+  bannerBg: string;
+  bannerBorder: string;
+  pillSelected: string;
+  activeNodeBorder: string;
+  activeRing: string;
+  activeText: string;
+  iconText: string;
+}> = {
+  emerald: {
+    bannerBg: 'bg-[#15803D]',
+    bannerBorder: 'border-[#14532D]',
+    pillSelected: 'bg-[#15803D] text-white border-[#14532D]',
+    activeNodeBorder: 'border-[#15803D]',
+    activeRing: 'ring-[#86EFAC]',
+    activeText: 'text-[#15803D]',
+    iconText: 'text-[#15803D]',
+  },
+  blue: {
+    bannerBg: 'bg-[#2563EB]',
+    bannerBorder: 'border-[#1D4ED8]',
+    pillSelected: 'bg-[#2563EB] text-white border-[#1D4ED8]',
+    activeNodeBorder: 'border-[#2563EB]',
+    activeRing: 'ring-[#BFDBFE]',
+    activeText: 'text-[#2563EB]',
+    iconText: 'text-[#2563EB]',
+  },
+  amber: {
+    bannerBg: 'bg-[#D97706]',
+    bannerBorder: 'border-[#B45309]',
+    pillSelected: 'bg-[#D97706] text-white border-[#B45309]',
+    activeNodeBorder: 'border-[#D97706]',
+    activeRing: 'ring-[#FDE68A]',
+    activeText: 'text-[#D97706]',
+    iconText: 'text-[#D97706]',
+  },
+  purple: {
+    bannerBg: 'bg-[#7C3AED]',
+    bannerBorder: 'border-[#6D28D9]',
+    pillSelected: 'bg-[#7C3AED] text-white border-[#6D28D9]',
+    activeNodeBorder: 'border-[#7C3AED]',
+    activeRing: 'ring-[#DDD6FE]',
+    activeText: 'text-[#7C3AED]',
+    iconText: 'text-[#7C3AED]',
+  },
+  teal: {
+    bannerBg: 'bg-[#0D9488]',
+    bannerBorder: 'border-[#0F766E]',
+    pillSelected: 'bg-[#0D9488] text-white border-[#0F766E]',
+    activeNodeBorder: 'border-[#0D9488]',
+    activeRing: 'ring-[#99F6E4]',
+    activeText: 'text-[#0D9488]',
+    iconText: 'text-[#0D9488]',
+  },
+  indigo: {
+    bannerBg: 'bg-[#4F46E5]',
+    bannerBorder: 'border-[#4338CA]',
+    pillSelected: 'bg-[#4F46E5] text-white border-[#4338CA]',
+    activeNodeBorder: 'border-[#4F46E5]',
+    activeRing: 'ring-[#C7D2FE]',
+    activeText: 'text-[#4F46E5]',
+    iconText: 'text-[#4F46E5]',
+  },
+};
+
 export default function LearningJourneyCard() {
   const [journey, setJourney] = useState<any>(null);
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [selectedSubject, setSelectedSubject] = useState<string>('Mathematics');
   const [loading, setLoading] = useState(true);
 
-  const fetchJourney = async () => {
+  // Fetch subjects configured for this teen
+  useEffect(() => {
+    fetch('/api/subjects')
+      .then(r => r.json())
+      .then(d => {
+        if (d.subjects && d.subjects.length > 0) {
+          setSubjects(d.subjects);
+          if (!d.subjects.some((s: SubjectItem) => s.name === selectedSubject)) {
+            setSelectedSubject(d.subjects[0].name);
+          }
+        }
+      })
+      .catch(err => console.error('Failed to load subjects:', err));
+  }, []);
+
+  const fetchJourney = async (subj: string) => {
     try {
-      const res = await fetch('/api/learning-journey');
+      setLoading(true);
+      const res = await fetch(`/api/learning-journey?subject=${encodeURIComponent(subj)}`);
       const data = await res.json();
       if (data.journey) {
         setJourney(data.journey);
@@ -54,10 +145,32 @@ export default function LearningJourneyCard() {
   };
 
   useEffect(() => {
-    fetchJourney();
-  }, []);
+    fetchJourney(selectedSubject);
+  }, [selectedSubject]);
 
-  if (loading || !journey) return null;
+  const handleSelectSubject = (subjName: string) => {
+    setSelectedSubject(subjName);
+  };
+
+  if (!journey && loading) {
+    return (
+      <div className="bg-white rounded-3xl border-2 border-stone-200 p-8 shadow-xs mb-8 flex items-center justify-center min-h-[300px]">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-4 border-[#15803D] border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-heading font-black text-[#4B5563] uppercase tracking-wider">
+            Loading Learning Pathway...
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!journey) return null;
+
+  // Resolve active subject color accent
+  const activeSubjectObj = subjects.find(s => s.name === selectedSubject);
+  const activeColorKey = activeSubjectObj?.color || 'emerald';
+  const currentAccent = THEME_ACCENTS[activeColorKey] || THEME_ACCENTS.emerald;
 
   const currentXp = journey.currentXp || 680;
   const nextLevelXp = journey.nextLevelXp || 800;
@@ -78,9 +191,9 @@ export default function LearningJourneyCard() {
   const zigzagOffsets = ['translate-x-0', '-translate-x-6', 'translate-x-6', '-translate-x-4', 'translate-x-0'];
 
   return (
-    <div className="bg-white rounded-3xl border-2 border-stone-200 p-6 sm:p-8 shadow-xs mb-8">
+    <div className="bg-white rounded-3xl border-2 border-stone-200 p-6 sm:p-8 shadow-xs mb-8 transition-all">
       {/* Header Label */}
-      <div className="flex items-center justify-between pb-4 mb-6 border-b-2 border-stone-100">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b-2 border-stone-100">
         <div className="flex items-center gap-2">
           <span className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#166534] flex items-center justify-center font-bold text-xs border border-[#86EFAC]">
             <BookOpen className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
@@ -97,19 +210,48 @@ export default function LearningJourneyCard() {
         </span>
       </div>
 
+      {/* Dynamic Subject Switcher Pill Bar */}
+      {subjects.length > 0 && (
+        <div className="mb-6">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
+            <span className="text-[11px] font-heading font-black text-[#4B5563] uppercase tracking-wider shrink-0 mr-1.5">
+              Subject Path:
+            </span>
+            {subjects.map(s => {
+              const isSelected = s.name === selectedSubject;
+              const sColor = THEME_ACCENTS[s.color] || THEME_ACCENTS.emerald;
+              return (
+                <button
+                  key={s.id || s.subjectNumber}
+                  type="button"
+                  onClick={() => handleSelectSubject(s.name)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-heading font-extrabold transition-all shrink-0 flex items-center gap-1.5 border cursor-pointer ${
+                    isSelected
+                      ? `${sColor.pillSelected} shadow-xs scale-102`
+                      : 'bg-stone-50 hover:bg-stone-100 text-[#4B5563] border-stone-200'
+                  }`}
+                >
+                  <span>{s.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
         {/* Featured Subject Progression Path (Left Col on xl screens, max-w-sm centered) */}
         <div className="xl:col-span-6 flex flex-col items-center">
-          {/* Green Unit Banner */}
-          <div className="w-full max-w-md bg-[#15803D] text-white rounded-2xl border-b-4 border-[#14532D] p-5 mb-8 shadow-md text-center">
+          {/* Dynamic Subject Unit Banner (fixes 'Algebra Explorer Explorer' bug) */}
+          <div className={`w-full max-w-md ${currentAccent.bannerBg} text-white rounded-2xl border-b-4 ${currentAccent.bannerBorder} p-5 mb-8 shadow-md text-center transition-all`}>
             <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/20 text-white text-xs font-heading font-extrabold mb-1.5">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              Subject Path: Mathematics
+              Subject Path: {journey.currentPath?.subject || selectedSubject}
             </div>
             <h3 className="text-xl font-heading font-black tracking-tight">
-              {journey.currentPath?.chapterName || 'Algebra'} Explorer
+              {journey.currentPath?.chapterName || `${selectedSubject} Pathway`}
             </h3>
-            <p className="text-xs text-emerald-100 font-medium mt-1">
+            <p className="text-xs text-white/90 font-medium mt-1">
               Unlocked by Demonstrated Mastery (&ge;80%), not XP alone
             </p>
           </div>
@@ -132,8 +274,8 @@ export default function LearningJourneyCard() {
                   icon = <Check className="w-6 h-6 stroke-[3] text-white" aria-hidden="true" />;
                   statusLabel = 'Mastered';
                 } else if (topic.isUnlocked) {
-                  nodeStyle = 'bg-white text-[#2563EB] border-[#2563EB] ring-4 ring-[#BFDBFE] shadow-lg animate-pulse';
-                  icon = <Unlock className="w-6 h-6 text-[#2563EB]" aria-hidden="true" />;
+                  nodeStyle = `bg-white ${currentAccent.activeText} ${currentAccent.activeNodeBorder} ring-4 ${currentAccent.activeRing} shadow-lg animate-pulse`;
+                  icon = <Unlock className={`w-6 h-6 ${currentAccent.iconText}`} aria-hidden="true" />;
                   statusLabel = 'In Progress';
                 }
 
@@ -197,10 +339,10 @@ export default function LearningJourneyCard() {
 
             <div className="flex items-center justify-between text-xs text-[#4B5563] font-medium">
               <span>
-                {journey.currentPath?.chapterName || 'Algebra Explorer'} — Chapter {journey.currentPath?.currentChapter || 3} of {journey.currentPath?.totalChapters || 5}
+                {journey.currentPath?.chapterName || `${selectedSubject} Pathway`} — Chapter {journey.currentPath?.currentChapter || 3} of {journey.currentPath?.totalChapters || 5}
               </span>
               <span className="text-[#15803D] font-heading font-bold">
-                {journey.currentPath?.topicName || 'Quadratic Equations'}
+                {journey.currentPath?.topicName || 'Core Concept'}
               </span>
             </div>
           </div>

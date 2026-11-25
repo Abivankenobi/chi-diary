@@ -31,10 +31,10 @@ class SubmitQuizRequest(BaseModel):
     selectedOptionIndex: int
 
 @router.get("")
-def get_journey(request: Request):
+def get_journey(request: Request, subject: Optional[str] = None):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
-    state = get_learning_journey_state(target_id)
+    state = get_learning_journey_state(target_id, subject=subject)
     return {"success": True, "journey": state}
 
 @router.patch("/pacing")

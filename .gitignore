@@ -37,6 +37,9 @@ data/*.db*
 **/__pycache__/
 *.py[cod]
 *$py.class
+venv/
+.venv/
+env/
 
 # env files (can opt-in for committing if needed)
 .env*.local
