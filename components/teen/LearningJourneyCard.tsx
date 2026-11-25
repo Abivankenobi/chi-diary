@@ -118,15 +118,18 @@ const THEME_ACCENTS: Record<string, {
 interface LearningJourneyCardProps {
   selectedSubject?: string;
   onSelectSubject?: (subj: string) => void;
+  onStartSession?: (subject: string, chapter: Chapter) => void;
 }
 
 export default function LearningJourneyCard({
   selectedSubject: externalSelectedSubject,
   onSelectSubject,
+  onStartSession,
 }: LearningJourneyCardProps = {}) {
   const [journey, setJourney] = useState<any>(null);
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>(externalSelectedSubject || 'Mathematics');
+  const [selectedChapterModal, setSelectedChapterModal] = useState<Chapter | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Sync externalSelectedSubject if provided
@@ -338,16 +341,21 @@ export default function LearningJourneyCard({
                     key={chapter.id}
                     className={`flex flex-col items-center transition-transform ${offsetClass}`}
                   >
-                    {/* 64px round node button/container */}
-                    <div
-                      className={`w-16 h-16 rounded-full border-4 flex items-center justify-center transition-all cursor-default ${nodeStyle}`}
+                    {/* 64px round node button */}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedChapterModal(chapter)}
+                      className={`w-16 h-16 rounded-full border-4 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95 shadow-xs ${nodeStyle}`}
                       title={`${chapter.chapterName || chapter.topicName} — Chapter ${chapter.chapterOrder}`}
                     >
                       {icon}
-                    </div>
+                    </button>
 
                     {/* Node details */}
-                    <div className="mt-2 text-center max-w-[170px]">
+                    <div
+                      className="mt-2 text-center max-w-[170px] cursor-pointer hover:opacity-80 transition-opacity"
+                      onClick={() => setSelectedChapterModal(chapter)}
+                    >
                       <span className="text-xs font-heading font-black text-[#1F2937] block leading-snug">
                         {chapter.chapterName || chapter.topicName}
                       </span>
@@ -488,6 +496,81 @@ export default function LearningJourneyCard({
           </div>
         </div>
       </div>
+
+      {/* Chapter Mission Modal */}
+      {selectedChapterModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl border-2 border-stone-200 shadow-2xl p-6 max-w-md w-full space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-heading font-black px-2.5 py-0.5 rounded-full bg-stone-100 text-[#4B5563] border border-stone-200">
+                Chapter {selectedChapterModal.chapterOrder} of 5
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedChapterModal(null)}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-100 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div>
+              <h3 className="text-xl font-heading font-black text-[#1F2937]">
+                {selectedChapterModal.chapterName}
+              </h3>
+              <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">
+                {selectedChapterModal.description || 'Core curriculum unit covering fundamental theorems, derivations, and applications.'}
+              </p>
+            </div>
+
+            <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-stone-500 font-medium">Demonstrated Accuracy:</span>
+                <span className="font-heading font-black text-[#1F2937]">
+                  {Math.round((selectedChapterModal.demonstratedAccuracy || 0) * 100)}%
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-stone-500 font-medium">Mastery Threshold:</span>
+                <span className="font-heading font-extrabold text-[#15803D]">
+                  &ge; 80% (min 2 attempts)
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-stone-500 font-medium">Status:</span>
+                <span className="font-heading font-bold">
+                  {selectedChapterModal.isMastered
+                    ? '✓ Mastered'
+                    : selectedChapterModal.isUnlocked
+                    ? 'Unlocked & In Progress'
+                    : '🔒 Locked (Complete previous chapter)'}
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-2">
+              {selectedChapterModal.isUnlocked || selectedChapterModal.isMastered ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const chap = selectedChapterModal;
+                    setSelectedChapterModal(null);
+                    onStartSession?.(selectedSubject, chap);
+                  }}
+                  className="w-full py-3 px-5 rounded-2xl font-heading font-black text-xs sm:text-sm text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Start Guided Study Session &rarr;</span>
+                </button>
+              ) : (
+                <div className="text-center p-3 rounded-xl bg-stone-100 text-stone-500 text-xs font-medium">
+                  🔒 Locked: Demonstrate &ge;80% mastery on Chapter {selectedChapterModal.chapterOrder - 1} to unlock this mission.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

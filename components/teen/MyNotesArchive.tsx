@@ -1,0 +1,229 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { BookOpen, Clock, Star, MessageSquare, Search, Filter } from 'lucide-react';
+
+interface NotebookEntry {
+  id: string;
+  userId: string;
+  subjectId: string;
+  subjectNumber: number;
+  subjectName: string;
+  sessionTitle: string;
+  keyPointers: string[];
+  sessionNotes: string;
+  durationMinutes: number;
+  duringStudyHours: number;
+  starsEarned: number;
+  createdAt: string;
+}
+
+interface MyNotesArchiveProps {
+  onDiscussWithCompanion?: (contextText: string) => void;
+}
+
+const SUBJECT_ACCENTS: Record<string, { border: string; bg: string; text: string }> = {
+  emerald: { border: 'border-[#15803D]', bg: 'bg-[#DCFCE7]', text: 'text-[#166534]' },
+  blue: { border: 'border-[#2563EB]', bg: 'bg-[#DBEAFE]', text: 'text-[#1E40AF]' },
+  amber: { border: 'border-[#D97706]', bg: 'bg-[#FEF3C7]', text: 'text-[#92400E]' },
+  purple: { border: 'border-[#7C3AED]', bg: 'bg-[#EDE9FE]', text: 'text-[#5B21B6]' },
+  teal: { border: 'border-[#0D9488]', bg: 'bg-[#CCFBF1]', text: 'text-[#115E59]' },
+  indigo: { border: 'border-[#4F46E5]', bg: 'bg-[#E0E7FF]', text: 'text-[#3730A3]' },
+};
+
+export default function MyNotesArchive({ onDiscussWithCompanion }: MyNotesArchiveProps) {
+  const [entries, setEntries] = useState<NotebookEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterSubject, setFilterSubject] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    fetch('/api/notebook/entries')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.entries) {
+          setEntries(data.entries);
+        }
+      })
+      .catch((err) => console.error('Failed to load notebook archive:', err))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const subjects = Array.from(new Set(entries.map((e) => e.subjectName)));
+
+  const filteredEntries = entries.filter((e) => {
+    const matchesSubj = filterSubject === 'all' || e.subjectName === filterSubject;
+    const matchesSearch =
+      searchQuery === '' ||
+      e.sessionTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      e.sessionNotes.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      e.keyPointers.some((p) => p.toLowerCase().includes(searchQuery.toLowerCase()));
+    return matchesSubj && matchesSearch;
+  });
+
+  return (
+    <div className="bg-white rounded-3xl border-2 border-stone-200 shadow-xs overflow-hidden">
+      {/* Archive Header */}
+      <div className="p-5 sm:p-6 border-b-2 border-stone-100 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg sm:text-xl font-heading font-black text-[#1F2937] flex items-center gap-2">
+              <BookOpen className="w-5 h-5 text-[#15803D]" />
+              My Notes &amp; Session Archive
+            </h3>
+            <p className="text-xs text-[#4B5563] mt-0.5">
+              Permanent memory of your study sessions, key takeaways, and AI-extracted pointers across all subjects.
+            </p>
+          </div>
+          <span className="text-xs font-heading font-black px-3 py-1 bg-stone-100 text-[#4B5563] rounded-full border border-stone-200 self-start sm:self-auto tabular-nums">
+            {filteredEntries.length} Saved Sessions
+          </span>
+        </div>
+
+        {/* Search Bar & Filter Pills */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search notes, formulas, or takeaways..."
+              className="w-full bg-stone-50 border-2 border-stone-200 rounded-xl pl-9 pr-4 py-2 text-xs text-[#1F2937] placeholder:text-stone-400 focus:outline-none focus:border-[#15803D]"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 select-none">
+            <button
+              type="button"
+              onClick={() => setFilterSubject('all')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition-all shrink-0 ${
+                filterSubject === 'all'
+                  ? 'bg-[#1F2937] text-white shadow-2xs'
+                  : 'bg-stone-100 text-[#4B5563] hover:bg-stone-200'
+              }`}
+            >
+              All Courses
+            </button>
+            {subjects.map((subj) => (
+              <button
+                key={subj}
+                type="button"
+                onClick={() => setFilterSubject(subj)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition-all shrink-0 ${
+                  filterSubject === subj
+                    ? 'bg-[#15803D] text-white shadow-2xs'
+                    : 'bg-stone-100 text-[#4B5563] hover:bg-stone-200'
+                }`}
+              >
+                {subj.split(' ')[0]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Entries List */}
+      <div className="divide-y-2 divide-stone-100 max-h-[600px] overflow-y-auto">
+        {loading ? (
+          <div className="p-10 text-center text-xs text-stone-400 animate-pulse">
+            Loading your study notes...
+          </div>
+        ) : filteredEntries.length === 0 ? (
+          <div className="p-12 text-center text-[#6B7280] space-y-2">
+            <BookOpen className="w-10 h-10 text-stone-300 mx-auto" />
+            <p className="text-sm font-heading font-bold text-[#1F2937]">No notes found</p>
+            <p className="text-xs text-stone-500 max-w-sm mx-auto">
+              Complete a guided study session on the Study tab to build your permanent revision notes.
+            </p>
+          </div>
+        ) : (
+          filteredEntries.map((entry) => (
+            <div key={entry.id} className="p-5 hover:bg-stone-50/80 transition-colors space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <span className="inline-flex items-center text-[11px] font-heading font-black px-2.5 py-0.5 rounded-lg bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]">
+                    {entry.subjectName}
+                  </span>
+                  <h4 className="text-base font-heading font-black text-[#1F2937]">
+                    {entry.sessionTitle}
+                  </h4>
+                </div>
+
+                <div className="text-right shrink-0">
+                  <span className="font-heading font-black text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] px-2.5 py-1 rounded-lg text-xs tabular-nums">
+                    +{entry.starsEarned} ⭐
+                  </span>
+                </div>
+              </div>
+
+              {/* Time & Date Meta */}
+              <div className="flex items-center gap-2 text-xs text-[#4B5563]">
+                <span className="flex items-center gap-1 font-medium">
+                  <Clock className="w-3.5 h-3.5 text-stone-400" /> {entry.durationMinutes}m focus
+                </span>
+                <span>&bull;</span>
+                <span className="tabular-nums">
+                  {new Date(entry.createdAt).toLocaleDateString([], {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                </span>
+                {entry.duringStudyHours === 1 && (
+                  <span className="text-[10px] text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] px-2 py-0.5 rounded-md font-bold">
+                    ⚡ 2x Study Window
+                  </span>
+                )}
+              </div>
+
+              {/* Key Pointers */}
+              {entry.keyPointers && entry.keyPointers.length > 0 && (
+                <div className="bg-[#FEF3C7]/60 border border-[#FDE68A] rounded-xl p-3 text-xs space-y-1">
+                  <span className="text-[10px] font-heading font-black uppercase tracking-wider text-[#92400E] block">
+                    Synthesized Key Pointers:
+                  </span>
+                  {entry.keyPointers.map((p, pIdx) => (
+                    <div key={pIdx} className="flex items-start gap-1.5 text-[#1F2937]">
+                      <span className="text-[#D97706] font-bold">&bull;</span>
+                      <span>{p}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Notes Body */}
+              {entry.sessionNotes && (
+                <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-line bg-stone-50/60 p-3 rounded-xl border border-stone-200/60 font-sans">
+                  {entry.sessionNotes}
+                </p>
+              )}
+
+              {/* Discuss in Chat CTA */}
+              {onDiscussWithCompanion && (
+                <div className="pt-1 flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const context = `From my study notebook on ${entry.subjectName} ("${entry.sessionTitle}"):
+Key Pointers:
+${entry.keyPointers.map((p, i) => `${i + 1}. ${p}`).join('\n')}
+
+Notes:
+${entry.sessionNotes}`;
+                      onDiscussWithCompanion(context);
+                    }}
+                    className="text-xs font-heading font-bold text-[#166534] hover:text-[#15803D] flex items-center gap-1.5 hover:underline cursor-pointer"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Review in AI Companion Chat &rarr;</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

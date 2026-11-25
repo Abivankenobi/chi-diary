@@ -4,19 +4,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Send, RefreshCw } from 'lucide-react';
 import MentorDialog from './MentorDialog';
 import { CHARACTERS } from '@/lib/characters';
+import { useCompanionChat } from './CompanionChatContext';
 
 interface Props {
   characterId: string;
   diaryContext?: string;
   onClearDiaryContext?: () => void;
-}
-
-interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant' | 'mentor' | 'system';
-  content: string;
-  metadata?: any;
-  createdAt: string;
 }
 
 const AVATAR_RINGS: Record<string, string> = {
@@ -26,35 +19,26 @@ const AVATAR_RINGS: Record<string, string> = {
 };
 
 export default function ChatPanel({ characterId, diaryContext, onClearDiaryContext }: Props) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const character = CHARACTERS[characterId] || CHARACTERS.moss;
-  const avatarRing = AVATAR_RINGS[characterId] || 'border-stone-300';
+  const {
+    messages,
+    isLoading,
+    characterId: contextCharId,
+    sendMessage,
+    loadChat,
+  } = useCompanionChat();
 
-  useEffect(() => {
-    loadChat();
-  }, [characterId]);
+  const activeCharId = characterId || contextCharId || 'moss';
+  const character = CHARACTERS[activeCharId] || CHARACTERS.moss;
+  const avatarRing = AVATAR_RINGS[activeCharId] || 'border-stone-300';
 
   useEffect(() => {
     if (diaryContext) {
       setInputText(diaryContext);
     }
   }, [diaryContext]);
-
-  const loadChat = async () => {
-    try {
-      const res = await fetch('/api/chat');
-      const data = await res.json();
-      if (data.conversationId) setConversationId(data.conversationId);
-      if (data.messages) setMessages(data.messages);
-    } catch (err) {
-      console.error('Failed to load chat history:', err);
-    }
-  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -67,54 +51,7 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
     if (!textToSend) setInputText('');
     if (diaryContext && onClearDiaryContext) onClearDiaryContext();
 
-    const tempUserMsg: ChatMessage = {
-      id: 'temp-' + Date.now(),
-      role: 'user',
-      content: text,
-      createdAt: new Date().toISOString(),
-    };
-
-    setMessages(prev => [...prev, tempUserMsg]);
-    setIsLoading(true);
-
-    try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: text,
-          conversationId,
-          characterId,
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        if (data.conversationId) setConversationId(data.conversationId);
-        const role = data.enforcement.isIntervention ? 'mentor' : 'assistant';
-        const botMsg: ChatMessage = {
-          id: data.botMessageId,
-          role,
-          content: data.enforcement.responseContent,
-          metadata: data.enforcement.isIntervention ? {
-            mentorIntervention: data.enforcement.mentorIntervention,
-            reasonCode: data.enforcement.reasonCode,
-          } : null,
-          createdAt: new Date().toISOString(),
-        };
-
-        if (data.reward) {
-          window.dispatchEvent(new CustomEvent('study-reward-earned', { detail: data.reward }));
-        }
-        setMessages(prev => [...prev, botMsg]);
-      } else {
-        alert(data.error || 'Failed to send message');
-      }
-    } catch (err) {
-      console.error('Failed to send chat message:', err);
-    } finally {
-      setIsLoading(false);
-    }
+    await sendMessage(text, { source: 'chat_page' });
   };
 
   return (

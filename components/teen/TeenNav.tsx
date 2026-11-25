@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import { BookOpen, Lightbulb, FileText, MessageSquare, Trophy } from 'lucide-react';
+import { BookOpen, Target, MessageSquare, Trophy } from 'lucide-react';
 
-export type TeenView = 'learn' | 'practice' | 'notebook' | 'companion' | 'progress';
+export type TeenView = 'learn' | 'study' | 'chat' | 'progress';
 
 interface Props {
   currentView: TeenView;
@@ -12,9 +12,8 @@ interface Props {
 
 const NAV_ITEMS: { id: TeenView; label: string; icon: React.ElementType }[] = [
   { id: 'learn', label: 'Learn', icon: BookOpen },
-  { id: 'practice', label: 'Practice', icon: Lightbulb },
-  { id: 'notebook', label: 'Notebook', icon: FileText },
-  { id: 'companion', label: 'Companion', icon: MessageSquare },
+  { id: 'study', label: 'Study', icon: Target },
+  { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'progress', label: 'Progress', icon: Trophy },
 ];
 
