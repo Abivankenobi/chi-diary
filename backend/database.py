@@ -17,7 +17,8 @@ from backend.models_orm import (
     Base, User, Session as UserSession, CharacterPreference,
     StudySubject, NotebookEntry, Conversation, Message,
     Policy, PolicyVersion, ValidationRun, ValidationTestCase,
-    PolicyDecision, StudySchedule, GamificationProfile, StudyEvent, AppSetting
+    PolicyDecision, StudySchedule, GamificationProfile, StudyEvent, AppSetting,
+    Chapter
 )
 from backend.utils import now_iso
 

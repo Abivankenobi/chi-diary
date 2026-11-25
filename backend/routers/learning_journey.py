@@ -5,7 +5,7 @@ from backend.auth_util import get_current_user
 from backend.learning_journey import (
     get_learning_journey_state, update_adaptive_pacing,
     evaluate_probabilistic_prompt, record_prompt_interaction,
-    generate_source_quiz, submit_source_quiz
+    generate_source_quiz, submit_source_quiz, get_active_source_quiz
 )
 
 router = APIRouter(prefix="/api/learning-journey", tags=["learning-journey"])
@@ -62,6 +62,13 @@ def create_source_quiz(req: GenerateQuizRequest, request: Request):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
     quiz = generate_source_quiz(req.topic, req.subject, target_id, req.conversationId)
+    return {"success": True, "quiz": quiz}
+
+@router.get("/quiz")
+def get_subject_quiz(request: Request, subject: Optional[str] = "Mathematics"):
+    user = get_current_user(request)
+    target_id = user["id"] if user["role"] == "teen" else "teen-1"
+    quiz = get_active_source_quiz(subject or "Mathematics", target_id)
     return {"success": True, "quiz": quiz}
 
 @router.post("/source-quiz/{quiz_id}/submit")

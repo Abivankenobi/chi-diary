@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BookOpen, CheckCircle2, XCircle, RefreshCw } from 'lucide-react';
 import Button from '@/components/ui/Button';
 
@@ -16,7 +16,15 @@ interface SourceQuizData {
   status: string;
 }
 
-export default function SourceQuizWidget() {
+interface SourceQuizWidgetProps {
+  selectedSubject?: string;
+  onSelectSubject?: (subj: string) => void;
+}
+
+export default function SourceQuizWidget({
+  selectedSubject = 'Mathematics',
+  onSelectSubject,
+}: SourceQuizWidgetProps) {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -37,7 +45,24 @@ export default function SourceQuizWidget() {
     status: 'PENDING'
   });
 
-  const handleGenerateNew = async (topicName: string) => {
+  // Fetch subject-specific quiz whenever selectedSubject changes
+  useEffect(() => {
+    if (!selectedSubject) return;
+    setLoading(true);
+    setResult(null);
+    setSelectedIdx(null);
+    fetch(`/api/learning-journey/quiz?subject=${encodeURIComponent(selectedSubject)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.quiz) {
+          setQuiz(data.quiz);
+        }
+      })
+      .catch((err) => console.error('Failed to load quiz for subject:', err))
+      .finally(() => setLoading(false));
+  }, [selectedSubject]);
+
+  const handleGenerateNew = async (topicName?: string) => {
     setLoading(true);
     setResult(null);
     setSelectedIdx(null);
@@ -45,7 +70,10 @@ export default function SourceQuizWidget() {
       const res = await fetch('/api/learning-journey/source-quiz/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic: topicName, subject: 'Mathematics' }),
+        body: JSON.stringify({
+          topic: topicName || quiz.topic,
+          subject: selectedSubject || 'Mathematics',
+        }),
       });
       const data = await res.json();
       if (data.quiz) {
@@ -70,6 +98,9 @@ export default function SourceQuizWidget() {
       const data = await res.json();
       if (data.result) {
         setResult(data.result);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('learning-progress-updated', { detail: data.result }));
+        }
       }
     } catch (err) {
       console.error(err);
@@ -95,23 +126,19 @@ export default function SourceQuizWidget() {
           </p>
         </div>
 
-        {/* Segmented Topic Control at top right */}
-        <div className="flex items-center bg-stone-100 p-1.5 rounded-2xl border-2 border-stone-200 shrink-0 self-start sm:self-center">
+        {/* Dynamic Course Pill & Regenerate Control */}
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+          <span className="text-xs font-heading font-extrabold px-3 py-1.5 rounded-xl bg-stone-100 text-[#1F2937] border-2 border-stone-200">
+            {selectedSubject}
+          </span>
           <button
             type="button"
-            onClick={() => handleGenerateNew('Cellular Respiration and ATP')}
+            onClick={() => handleGenerateNew()}
             disabled={loading}
-            className="text-xs font-heading font-bold px-3.5 py-1.5 rounded-xl transition-all text-[#4B5563] hover:text-[#1F2937] hover:bg-white flex items-center gap-1.5 disabled:opacity-50"
+            className="text-xs font-heading font-bold px-3.5 py-1.5 rounded-xl transition-all bg-[#2563EB] text-white hover:bg-[#1D4ED8] flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-xs"
           >
-            {loading ? <RefreshCw className="w-3 h-3 animate-spin" /> : 'Biology Check'}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleGenerateNew('Newton Laws and Momentum')}
-            disabled={loading}
-            className="text-xs font-heading font-bold px-3.5 py-1.5 rounded-xl transition-all text-[#4B5563] hover:text-[#1F2937] hover:bg-white flex items-center gap-1.5 disabled:opacity-50"
-          >
-            {loading ? <RefreshCw className="w-3 h-3 animate-spin" /> : 'Physics Check'}
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>New Question</span>
           </button>
         </div>
       </div>
@@ -225,6 +252,41 @@ export default function SourceQuizWidget() {
           <p className="text-xs sm:text-sm leading-relaxed font-medium">
             {result.explanation}
           </p>
+
+          {/* Upward Chapter Mastery Celebration Banner */}
+          {result.chapterMastered && (
+            <div className="mt-4 p-4 bg-gradient-to-r from-[#15803D] to-[#166534] text-white rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border-2 border-[#14532D] animate-in zoom-in-95 duration-300">
+              <div className="flex items-center gap-3">
+                <span className="text-2xl p-2 bg-white/20 rounded-xl">🏆</span>
+                <div>
+                  <span className="text-xs font-heading font-black uppercase tracking-wider block">
+                    Chapter Mastered! (+50 XP Milestone Bonus)
+                  </span>
+                  <span className="text-xs text-white/95 font-medium leading-relaxed block mt-0.5">
+                    {result.unlockedNextChapter
+                      ? `Demonstrated ${Math.round(result.newAccuracy * 100)}% accuracy. Next chapter "${result.unlockedNextChapter}" is now unlocked in your learning pathway!`
+                      : `Demonstrated ${Math.round(result.newAccuracy * 100)}% accuracy on ${result.chapterName}!`}
+                  </span>
+                </div>
+              </div>
+              <span className="text-xs font-heading font-black bg-white/25 border border-white/40 px-3 py-1.5 rounded-xl shrink-0 self-start sm:self-center">
+                Tree Progressed ↑
+              </span>
+            </div>
+          )}
+
+          <div className="mt-4 pt-3 border-t border-stone-200/40 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setResult(null);
+                setSelectedIdx(null);
+              }}
+              className="text-xs font-heading font-bold px-3.5 py-1.5 rounded-xl transition-all text-[#4B5563] hover:text-[#1F2937] bg-white border border-stone-200 shadow-xs cursor-pointer"
+            >
+              Reset / Practice Another
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Star, Flame, Trophy, Zap, Clock, Sparkles } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import SubjectProgressMatrix, { SubjectProgressItem } from '@/components/teen/SubjectProgressMatrix';
 
 interface GamificationProfile {
   userId: string;
@@ -17,6 +18,7 @@ interface GamificationProfile {
   levelProgressPercent: number;
   studyHoursActive: boolean;
   studyHoursStatus: string;
+  subjectBreakdown?: SubjectProgressItem[];
   studySchedule: {
     enabled: boolean;
     startHour: number;
@@ -40,9 +42,10 @@ interface RewardToast {
 
 interface Props {
   activeView?: 'learn' | 'practice' | 'notebook' | 'companion' | 'progress';
+  onNavigateToSubjectPractice?: (subj: string) => void;
 }
 
-export default function StudyGamificationHUD({ activeView }: Props) {
+export default function StudyGamificationHUD({ activeView, onNavigateToSubjectPractice }: Props) {
   const [profile, setProfile] = useState<GamificationProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoggingBlock, setIsLoggingBlock] = useState(false);
@@ -226,6 +229,7 @@ export default function StudyGamificationHUD({ activeView }: Props) {
 
       {/* Three Stat Cards (Progress View) */}
       {showStats && (
+        <>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Daily Study Streak */}
           <div className="bg-[#FFEDD5] border-2 border-[#FDBA74] p-5 rounded-2xl flex items-center gap-4 shadow-xs">
@@ -268,10 +272,10 @@ export default function StudyGamificationHUD({ activeView }: Props) {
             <div className="flex items-center justify-between">
               <span className="text-xs font-heading font-extrabold uppercase tracking-wider text-[#166534] flex items-center gap-1.5">
                 <Trophy className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
-                Level {profile.level}
+                Total Student XP (All Subjects)
               </span>
               <span className="text-xs font-heading font-black text-[#15803D]">
-                {profile.levelTitle}
+                Level {profile.level} • {profile.levelTitle}
               </span>
             </div>
 
@@ -285,11 +289,18 @@ export default function StudyGamificationHUD({ activeView }: Props) {
             </div>
 
             <div className="flex items-center justify-between text-xs font-bold text-[#166534] tabular-nums">
-              <span>{profile.score} XP</span>
+              <span>{profile.score} XP Overall</span>
               <span>Next Level: {profile.levelTargetXp} XP</span>
             </div>
           </div>
         </div>
+
+        {/* Course-Specific Mastery Matrix */}
+        <SubjectProgressMatrix
+          subjectBreakdown={profile.subjectBreakdown}
+          onNavigateToSubjectPractice={onNavigateToSubjectPractice}
+        />
+        </>
       )}
     </div>
   );

@@ -23,17 +23,24 @@ interface Achievement {
   demonstratedEvidence?: string;
 }
 
-interface ProgressionTopic {
+interface Chapter {
   id: string;
+  userId?: string;
   subject: string;
   chapterName: string;
-  topicName: string;
+  topicName?: string;
   chapterOrder: number;
-  totalChapters: number;
+  totalChapters?: number;
+  masteryThreshold?: number;
+  description?: string;
   demonstratedAccuracy: number;
+  totalQuizAttempts?: number;
+  passedAttempts?: number;
   isUnlocked: boolean;
   isMastered: boolean;
 }
+
+type ProgressionTopic = Chapter;
 
 interface SubjectItem {
   id: string;
@@ -108,11 +115,26 @@ const THEME_ACCENTS: Record<string, {
   },
 };
 
-export default function LearningJourneyCard() {
+interface LearningJourneyCardProps {
+  selectedSubject?: string;
+  onSelectSubject?: (subj: string) => void;
+}
+
+export default function LearningJourneyCard({
+  selectedSubject: externalSelectedSubject,
+  onSelectSubject,
+}: LearningJourneyCardProps = {}) {
   const [journey, setJourney] = useState<any>(null);
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
-  const [selectedSubject, setSelectedSubject] = useState<string>('Mathematics');
+  const [selectedSubject, setSelectedSubject] = useState<string>(externalSelectedSubject || 'Mathematics');
   const [loading, setLoading] = useState(true);
+
+  // Sync externalSelectedSubject if provided
+  useEffect(() => {
+    if (externalSelectedSubject && externalSelectedSubject !== selectedSubject) {
+      setSelectedSubject(externalSelectedSubject);
+    }
+  }, [externalSelectedSubject]);
 
   // Fetch subjects configured for this teen
   useEffect(() => {
@@ -121,8 +143,10 @@ export default function LearningJourneyCard() {
       .then(d => {
         if (d.subjects && d.subjects.length > 0) {
           setSubjects(d.subjects);
-          if (!d.subjects.some((s: SubjectItem) => s.name === selectedSubject)) {
-            setSelectedSubject(d.subjects[0].name);
+          if (!externalSelectedSubject && !d.subjects.some((s: SubjectItem) => s.name === selectedSubject)) {
+            const first = d.subjects[0].name;
+            setSelectedSubject(first);
+            onSelectSubject?.(first);
           }
         }
       })
@@ -146,10 +170,21 @@ export default function LearningJourneyCard() {
 
   useEffect(() => {
     fetchJourney(selectedSubject);
+
+    // Live reactive listener: auto-refreshes journey tree when quizzes are submitted
+    const handleProgressUpdate = () => {
+      fetchJourney(selectedSubject);
+    };
+
+    window.addEventListener('learning-progress-updated', handleProgressUpdate);
+    return () => {
+      window.removeEventListener('learning-progress-updated', handleProgressUpdate);
+    };
   }, [selectedSubject]);
 
   const handleSelectSubject = (subjName: string) => {
     setSelectedSubject(subjName);
+    onSelectSubject?.(subjName);
   };
 
   if (!journey && loading) {
@@ -262,48 +297,61 @@ export default function LearningJourneyCard() {
             <div className="absolute top-6 bottom-6 w-2 bg-[#E5E7EB] rounded-full" aria-hidden="true" />
 
             <div className="relative z-10 space-y-8 flex flex-col items-center w-full">
-              {journey.progressionTopics?.map((topic: ProgressionTopic, idx: number) => {
+              {(journey.chapters || journey.progressionTopics)?.map((chapter: Chapter, idx: number) => {
                 const offsetClass = zigzagOffsets[idx % zigzagOffsets.length];
 
                 let nodeStyle = 'bg-[#F3F4F6] text-[#6B7280] border-[#D1D5DB]';
                 let icon = <Lock className="w-5 h-5 text-stone-400" aria-hidden="true" />;
-                let statusLabel = 'Locked';
+                let statusBadge = (
+                  <span className="text-[10px] font-heading font-bold text-stone-400 bg-stone-100 px-2 py-0.5 rounded-full inline-block mt-0.5">
+                    Locked
+                  </span>
+                );
 
-                if (topic.isMastered) {
-                  nodeStyle = 'bg-[#15803D] text-white border-[#14532D] shadow-md';
+                const accuracyPct = Math.round((chapter.demonstratedAccuracy || 0) * 100);
+
+                if (chapter.isMastered) {
+                  nodeStyle = 'bg-[#15803D] text-white border-[#14532D] shadow-md ring-2 ring-[#86EFAC]/40';
                   icon = <Check className="w-6 h-6 stroke-[3] text-white" aria-hidden="true" />;
-                  statusLabel = 'Mastered';
-                } else if (topic.isUnlocked) {
+                  statusBadge = (
+                    <span className="text-[10px] font-heading font-black text-[#15803D] bg-[#DCFCE7] border border-[#86EFAC] px-2 py-0.5 rounded-full inline-flex items-center gap-1 mt-0.5">
+                      ✓ Mastered ({accuracyPct}%)
+                    </span>
+                  );
+                } else if (chapter.isUnlocked) {
+                  const isProficient = accuracyPct >= 60;
                   nodeStyle = `bg-white ${currentAccent.activeText} ${currentAccent.activeNodeBorder} ring-4 ${currentAccent.activeRing} shadow-lg animate-pulse`;
                   icon = <Unlock className={`w-6 h-6 ${currentAccent.iconText}`} aria-hidden="true" />;
-                  statusLabel = 'In Progress';
+                  statusBadge = isProficient ? (
+                    <span className="text-[10px] font-heading font-bold text-[#2563EB] bg-[#DBEAFE] border border-[#93C5FD] px-2 py-0.5 rounded-full inline-block mt-0.5">
+                      Proficient ({accuracyPct}%)
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-heading font-bold text-[#D97706] bg-[#FEF3C7] border border-[#FDE68A] px-2 py-0.5 rounded-full inline-block mt-0.5">
+                      In Progress ({accuracyPct}%)
+                    </span>
+                  );
                 }
 
                 return (
                   <div
-                    key={topic.id}
+                    key={chapter.id}
                     className={`flex flex-col items-center transition-transform ${offsetClass}`}
                   >
                     {/* 64px round node button/container */}
                     <div
                       className={`w-16 h-16 rounded-full border-4 flex items-center justify-center transition-all cursor-default ${nodeStyle}`}
-                      title={`${topic.topicName} — ${statusLabel}`}
+                      title={`${chapter.chapterName || chapter.topicName} — Chapter ${chapter.chapterOrder}`}
                     >
                       {icon}
                     </div>
 
                     {/* Node details */}
-                    <div className="mt-2 text-center max-w-[160px]">
+                    <div className="mt-2 text-center max-w-[170px]">
                       <span className="text-xs font-heading font-black text-[#1F2937] block leading-snug">
-                        {topic.topicName}
+                        {chapter.chapterName || chapter.topicName}
                       </span>
-                      <span
-                        className={`text-[11px] block mt-0.5 tabular-nums ${
-                          topic.isUnlocked || topic.isMastered ? 'font-bold text-[#15803D]' : 'text-[#6B7280]'
-                        }`}
-                      >
-                        {Math.round(topic.demonstratedAccuracy * 100)}% accuracy
-                      </span>
+                      {statusBadge}
                     </div>
                   </div>
                 );
@@ -319,7 +367,7 @@ export default function LearningJourneyCard() {
             <div className="flex items-center justify-between mb-2">
               <div>
                 <span className="text-xs font-heading font-extrabold uppercase tracking-wider text-[#4B5563] block">
-                  Your Learning Journey
+                  Total Student XP (All Subjects)
                 </span>
                 <span className="text-2xl font-heading font-black text-[#1F2937] tabular-nums">
                   {currentXp} XP

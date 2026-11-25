@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Lightbulb, Footprints, BookOpen, CheckCircle2, Award, Sparkles } from 'lucide-react';
 import Button from '@/components/ui/Button';
 
@@ -24,7 +24,24 @@ interface ScaffoldData {
   };
 }
 
-export default function ScaffoldHintSystem() {
+interface ScaffoldHintSystemProps {
+  selectedSubject?: string;
+  onSelectSubject?: (subj: string) => void;
+}
+
+const CORE_COURSES = [
+  'Mathematics',
+  'Science & Physics',
+  'History & Social Studies',
+  'English Literature',
+  'Biology & Life Sciences',
+  'Computer Science',
+];
+
+export default function ScaffoldHintSystem({
+  selectedSubject = 'Mathematics',
+  onSelectSubject,
+}: ScaffoldHintSystemProps) {
   const [activeLayer, setActiveLayer] = useState<1 | 2 | 3>(1);
   const [customProblem, setCustomProblem] = useState('');
   const [loading, setLoading] = useState(false);
@@ -50,6 +67,27 @@ export default function ScaffoldHintSystem() {
     }
   });
 
+  // Fetch subject-specific scaffold whenever selectedSubject changes
+  useEffect(() => {
+    if (!selectedSubject) return;
+    setLoading(true);
+    setSolvedMessage(null);
+    fetch('/api/scaffold/hints', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ problem: '', subject: selectedSubject }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.scaffold) {
+          setScaffold(data.scaffold);
+          setActiveLayer(1);
+        }
+      })
+      .catch((err) => console.error('Failed to update scaffold hints for subject:', err))
+      .finally(() => setLoading(false));
+  }, [selectedSubject]);
+
   const handleGenerateCustom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customProblem.trim()) return;
@@ -59,7 +97,7 @@ export default function ScaffoldHintSystem() {
       const res = await fetch('/api/scaffold/hints', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ problem: customProblem.trim(), subject: 'Mathematics' }),
+        body: JSON.stringify({ problem: customProblem.trim(), subject: selectedSubject || 'Mathematics' }),
       });
       const data = await res.json();
       if (data.scaffold) {
@@ -109,6 +147,27 @@ export default function ScaffoldHintSystem() {
         <p className="text-xs sm:text-sm text-[#4B5563] mt-1 font-medium">
           Get the right level of help, when you need it. From a gentle nudge to a full walkthrough—you&apos;re in control.
         </p>
+
+        {/* Course Pills Row */}
+        <div className="flex items-center justify-center gap-1.5 flex-wrap mt-4">
+          {CORE_COURSES.map((subj) => {
+            const isSelected = subj === (selectedSubject || scaffold.subject);
+            return (
+              <button
+                key={subj}
+                type="button"
+                onClick={() => onSelectSubject?.(subj)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition-all border cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#15803D] text-white border-[#14532D] shadow-xs'
+                    : 'bg-stone-50 hover:bg-stone-100 text-[#4B5563] border-stone-200'
+                }`}
+              >
+                {subj}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Problem Input & Generator */}
@@ -117,7 +176,7 @@ export default function ScaffoldHintSystem() {
           type="text"
           value={customProblem}
           onChange={(e) => setCustomProblem(e.target.value)}
-          placeholder="Try another problem (e.g. 2x² + 7x + 3 or momentum collision)..."
+          placeholder={`Try another ${selectedSubject} problem or concept...`}
           className="flex-1 min-h-[44px] bg-stone-50 border-2 border-stone-300 rounded-xl px-4 py-2 text-sm text-[#1F2937] font-medium placeholder:text-stone-400 focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100"
         />
         <Button

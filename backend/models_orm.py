@@ -52,6 +52,7 @@ class User(Base):
     jailbreak_incidents: Mapped[List["JailbreakIncident"]] = relationship("JailbreakIncident", back_populates="user", cascade="all, delete-orphan")
     learning_quests: Mapped[List["LearningQuest"]] = relationship("LearningQuest", back_populates="user", cascade="all, delete-orphan")
     learning_achievements: Mapped[List["LearningAchievement"]] = relationship("LearningAchievement", back_populates="user", cascade="all, delete-orphan")
+    chapters: Mapped[List["Chapter"]] = relationship("Chapter", back_populates="user", cascade="all, delete-orphan")
     topic_masteries: Mapped[List["TopicMastery"]] = relationship("TopicMastery", back_populates="user", cascade="all, delete-orphan")
     source_quizzes: Mapped[List["SourceQuiz"]] = relationship("SourceQuiz", back_populates="user", cascade="all, delete-orphan")
     prompt_impressions: Mapped[List["PromptImpression"]] = relationship("PromptImpression", back_populates="user", cascade="all, delete-orphan")
@@ -625,6 +626,52 @@ class LearningAchievement(Base):
             "icon": self.icon,
             "demonstratedEvidence": self.demonstratedEvidence,
             "unlockedAt": self.unlockedAt,
+        }
+
+class Chapter(Base):
+    __tablename__ = "chapters"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    userId: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    chapterName: Mapped[str] = mapped_column(String(128), nullable=False)
+    chapterOrder: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    prerequisiteChapterId: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    masteryThreshold: Mapped[float] = mapped_column(Float, nullable=False, default=0.80)
+    description: Mapped[str] = mapped_column(String(255), default="")
+    
+    # Progress & Mastery state (merged in single unified object)
+    demonstratedAccuracy: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    totalQuizAttempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    passedAttempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    isUnlocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    isMastered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updatedAt: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    user: Mapped[User] = relationship("User", back_populates="chapters")
+
+    __table_args__ = (
+        Index("idx_chapters_user_subject", "userId", "subject", "chapterOrder"),
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "userId": self.userId,
+            "subject": self.subject,
+            "chapterName": self.chapterName,
+            "chapterOrder": self.chapterOrder,
+            "prerequisiteChapterId": self.prerequisiteChapterId,
+            "masteryThreshold": self.masteryThreshold,
+            "description": self.description,
+            "demonstratedAccuracy": self.demonstratedAccuracy,
+            "totalQuizAttempts": self.totalQuizAttempts,
+            "passedAttempts": self.passedAttempts,
+            "isUnlocked": self.isUnlocked,
+            "isMastered": self.isMastered,
+            "updatedAt": self.updatedAt,
+            "totalChapters": 5,
+            "topicName": self.chapterName,
         }
 
 class ProgressionTopic(Base):

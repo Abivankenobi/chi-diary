@@ -172,6 +172,51 @@ def get_gamification_profile(user_id: str) -> Dict[str, Any]:
         recent = db.query(StudyEvent).filter_by(userId=user_id).order_by(StudyEvent.createdAt.desc()).limit(10).all()
         profile['recentEvents'] = [e.to_dict() for e in recent]
 
+        # Subject-by-Subject Mastery Breakdown
+        from backend.models_orm import Chapter
+        from backend.learning_journey import DEFAULT_SUBJECT_CHAPTERS, init_learning_journey_for_user
+
+        init_learning_journey_for_user(user_id)
+
+        SUBJECT_COLORS = {
+            "Mathematics": "emerald",
+            "Science & Physics": "blue",
+            "History & Social Studies": "amber",
+            "English Literature": "purple",
+            "Biology & Life Sciences": "teal",
+            "Computer Science": "indigo",
+        }
+
+        subject_breakdown = []
+        for subj_name in DEFAULT_SUBJECT_CHAPTERS.keys():
+            chaps = (
+                db.query(Chapter)
+                .filter_by(userId=user_id, subject=subj_name)
+                .order_by(Chapter.chapterOrder.asc())
+                .all()
+            )
+            total = len(chaps) or 5
+            mastered_count = sum(1 for c in chaps if c.isMastered)
+            active_c = next((c for c in chaps if c.isUnlocked and not c.isMastered), None)
+            if not active_c and chaps:
+                active_c = chaps[-1]
+
+            accuracies = [c.demonstratedAccuracy for c in chaps if c.isUnlocked or c.isMastered]
+            avg_acc = round(sum(accuracies) / max(1, len(accuracies)) * 100) if accuracies else 0
+
+            subject_breakdown.append({
+                "subject": subj_name,
+                "color": SUBJECT_COLORS.get(subj_name, "emerald"),
+                "totalChapters": total,
+                "masteredChapters": mastered_count,
+                "progressPercent": min(100, round((mastered_count / total) * 100)),
+                "activeChapterName": active_c.chapterName if active_c else "Chapter 1",
+                "activeChapterOrder": active_c.chapterOrder if active_c else 1,
+                "averageAccuracy": avg_acc,
+            })
+
+        profile['subjectBreakdown'] = subject_breakdown
+
         return profile
 
 def record_study_activity(

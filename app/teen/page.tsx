@@ -16,8 +16,14 @@ import { BookOpen, MessageSquare } from 'lucide-react';
 export default function TeenPage() {
   const [characterId, setCharacterId] = useState<string>('moss');
   const [currentView, setCurrentView] = useState<TeenView>('learn');
+  const [selectedSubject, setSelectedSubject] = useState<string>('Mathematics');
   const [activeTab, setActiveTab] = useState<'both' | 'notebook' | 'chat'>('both');
   const [notebookContextForChat, setNotebookContextForChat] = useState<string | undefined>(undefined);
+
+  const handleNavigateToSubjectPractice = (subj: string) => {
+    setSelectedSubject(subj);
+    handleViewChange('practice');
+  };
 
   useEffect(() => {
     fetch('/api/character')
@@ -89,18 +95,30 @@ export default function TeenPage() {
             <ProbabilisticPromptBanner />
           </div>
 
-          {/* Gamification HUD: Rendered once; displays banner on 'learn' and stats on 'progress' */}
-          <StudyGamificationHUD activeView={currentView} />
+          {/* Gamification HUD: Rendered once; displays banner on 'learn' and stats + matrix on 'progress' */}
+          <StudyGamificationHUD
+            activeView={currentView}
+            onNavigateToSubjectPractice={handleNavigateToSubjectPractice}
+          />
 
           {/* VIEW 1: LEARN (Default View) */}
           <div className={currentView === 'learn' ? 'block' : 'hidden'}>
-            <LearningJourneyCard />
+            <LearningJourneyCard
+              selectedSubject={selectedSubject}
+              onSelectSubject={setSelectedSubject}
+            />
           </div>
 
           {/* VIEW 2: PRACTICE */}
           <div className={currentView === 'practice' ? 'block space-y-8' : 'hidden'}>
-            <ScaffoldHintSystem />
-            <SourceQuizWidget />
+            <ScaffoldHintSystem
+              selectedSubject={selectedSubject}
+              onSelectSubject={setSelectedSubject}
+            />
+            <SourceQuizWidget
+              selectedSubject={selectedSubject}
+              onSelectSubject={setSelectedSubject}
+            />
           </div>
 
           {/* VIEW 3: NOTEBOOK */}
