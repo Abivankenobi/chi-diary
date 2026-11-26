@@ -1,26 +1,29 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { BookOpen, Lightbulb, BookmarkCheck, CheckCircle2, Save, Sparkles, RefreshCw, ArrowLeft } from 'lucide-react';
-import WarmupStep from './WarmupStep';
-import PracticeStep from './PracticeStep';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  BookOpen,
+  BookmarkCheck,
+  CheckCircle2,
+  Sparkles,
+  ArrowLeft,
+  Send,
+  Save,
+  MessageSquare,
+  FileText,
+  Plus,
+  Trash2,
+  Lightbulb,
+  Check,
+  Loader2,
+} from 'lucide-react';
 import CheckStep from './CheckStep';
-import WrapupStep from './WrapupStep';
 import SessionDoneCard from './SessionDoneCard';
-import CompanionDock from '../CompanionDock';
+import { CHARACTERS } from '@/lib/characters';
+import { useCompanionChat } from '../CompanionChatContext';
 
-export type SessionStep = 'warmup' | 'practice' | 'check' | 'wrapup' | 'done';
-
-interface ActiveSessionData {
-  subject: string;
-  chapterName: string;
-  chapterOrder: number;
-  problem: string;
-  step: SessionStep;
-  hintLevelUsed: 1 | 2 | 3;
-  quizResult?: any;
-  isQuickPractice?: boolean;
-}
+export type StudioPhase = 'lesson' | 'check' | 'done';
+export type SessionStep = StudioPhase;
 
 interface StudySessionWorkspaceProps {
   initialSubject: string;
@@ -31,7 +34,12 @@ interface StudySessionWorkspaceProps {
   onNavigateToNotes: () => void;
 }
 
-const STORAGE_KEY = 'learnquest_study_session_v1';
+const QUICK_CHIPS = [
+  'Can you walk through a step-by-step example?',
+  'Why does this concept work this way?',
+  'Can you explain this with a simple real-world analogy?',
+  'What is a common mistake students make here?',
+];
 
 export default function StudySessionWorkspace({
   initialSubject,
@@ -41,270 +49,714 @@ export default function StudySessionWorkspace({
   onNavigateToLearn,
   onNavigateToNotes,
 }: StudySessionWorkspaceProps) {
-  // Session State
+  // Navigation & Step Phase State
+  const [phase, setPhase] = useState<StudioPhase>('lesson');
   const [subject, setSubject] = useState(initialSubject);
   const [chapterName, setChapterName] = useState(initialChapterName);
   const [chapterOrder, setChapterOrder] = useState(initialChapterOrder);
-  const [step, setStep] = useState<SessionStep>(isQuickPractice ? 'practice' : 'warmup');
-  const [problem, setProblem] = useState<string>('Factorise this expression: x² + 5x + 6');
-  const [hintLevelUsed, setHintLevelUsed] = useState<1 | 2 | 3>(1);
+  const [sessionStartTime] = useState<number>(() => Date.now());
+
+  // Mobile View Tab Switcher (Chat vs Notebook)
+  const [mobileTab, setMobileTab] = useState<'chat' | 'notes'>('chat');
+
+  // Companion Chat Integration
+  const {
+    messages,
+    isLoading: isChatLoading,
+    characterId,
+    sendMessage,
+  } = useCompanionChat();
+
+  const activeChar = CHARACTERS[characterId] || CHARACTERS.moss;
+  const [chatInput, setChatInput] = useState('');
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Notebook State
+  const [sessionTitle, setSessionTitle] = useState(`${initialChapterName} Notes`);
+  const [studentNotes, setStudentNotes] = useState('');
+  const [keyPointers, setKeyPointers] = useState<string[]>([]);
+  const [newPointerInput, setNewPointerInput] = useState('');
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [isSavingNotes, setIsSavingNotes] = useState(false);
+  const [notesSaveStatus, setNotesSaveStatus] = useState<string | null>(null);
+  const [savedNotesReward, setSavedNotesReward] = useState<any>(null);
+
+  // Quiz & Final Summary State
   const [quizResult, setQuizResult] = useState<any>(null);
   const [summaryData, setSummaryData] = useState<any>(null);
 
-  // Companion Dock
-  const [isDockOpen, setIsDockOpen] = useState(false);
-  const [dockInitialTab, setDockInitialTab] = useState<'chat' | 'ladder'>('ladder');
-
-  // Resume check
-  const [hasSavedSession, setHasSavedSession] = useState(false);
-
-  // Load problem statement matching subject
+  // Sync props when user switches chapters from learning tree
   useEffect(() => {
     if (initialSubject && initialSubject !== subject) {
       setSubject(initialSubject);
     }
     if (initialChapterName && initialChapterName !== chapterName) {
       setChapterName(initialChapterName);
+      setSessionTitle(`${initialChapterName} Notes`);
     }
-  }, [initialSubject, initialChapterName]);
+    if (initialChapterOrder && initialChapterOrder !== chapterOrder) {
+      setChapterOrder(initialChapterOrder);
+    }
+  }, [initialSubject, initialChapterName, initialChapterOrder]);
 
-  // Check localStorage for in-progress session
+  // Scroll companion chat down on new messages
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const saved: ActiveSessionData = JSON.parse(raw);
-        if (saved && saved.step && saved.step !== 'done') {
-          setHasSavedSession(true);
-        }
-      }
-    } catch {}
-  }, []);
+    if (phase === 'lesson') {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isChatLoading, phase]);
 
-  const handleResumeSavedSession = () => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const saved: ActiveSessionData = JSON.parse(raw);
-        setSubject(saved.subject);
-        setChapterName(saved.chapterName);
-        setChapterOrder(saved.chapterOrder);
-        setProblem(saved.problem);
-        setStep(saved.step);
-        setHintLevelUsed(saved.hintLevelUsed);
-        if (saved.quizResult) setQuizResult(saved.quizResult);
-        setHasSavedSession(false);
-      }
-    } catch {}
-  };
-
-  const handleDiscardSavedSession = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    setHasSavedSession(false);
-  };
-
-  // Persist session state whenever state updates
+  // Auto-clear notes save feedback after 4 seconds
   useEffect(() => {
-    if (step !== 'done') {
-      const data: ActiveSessionData = {
+    if (notesSaveStatus) {
+      const timer = setTimeout(() => setNotesSaveStatus(null), 4500);
+      return () => clearTimeout(timer);
+    }
+  }, [notesSaveStatus]);
+
+  // Send message to companion teacher with pedagogical lessonContext
+  const handleSendChatMessage = async (textToSend?: string) => {
+    const text = (textToSend || chatInput).trim();
+    if (!text || isChatLoading) return;
+
+    if (!textToSend) setChatInput('');
+
+    await sendMessage(text, {
+      source: 'teacher_lesson',
+      lessonContext: {
         subject,
         chapterName,
-        chapterOrder,
-        problem,
-        step,
-        hintLevelUsed,
-        quizResult,
-        isQuickPractice,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
+      },
+    });
+  };
+
+  // Launch initial interactive lesson with companion tutor
+  const handleStartInteractiveLesson = async () => {
+    const starterPrompt = `Hi ${activeChar.name}! I'm ready to learn ${chapterName} in ${subject}. Can you introduce the key concepts and teach me step-by-step?`;
+    await handleSendChatMessage(starterPrompt);
+  };
+
+  // AI Auto-Summarization: Synthesizes live chat dialogue & notes into structured revision pointers
+  const handleSummarizeLesson = async () => {
+    setIsSummarizing(true);
+    setNotesSaveStatus(null);
+    try {
+      const res = await fetch('/api/notebook/extract-pointers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          notes: studentNotes,
+          subjectName: subject,
+          chapterName,
+          conversationHistory: messages,
+        }),
+      });
+
+      const data = await res.json();
+      if (Array.isArray(data.pointers) && data.pointers.length > 0) {
+        setKeyPointers((prev) => {
+          const merged = [...prev];
+          for (const ptr of data.pointers) {
+            if (!merged.includes(ptr)) {
+              merged.push(ptr);
+            }
+          }
+          return merged;
+        });
+
+        // Add the summarized AI pointers to the notebook notes textarea
+        setStudentNotes((prevNotes) => {
+          const formatted = data.pointers.map((p: string) => `• ${p}`).join('\n');
+          if (!prevNotes.trim()) {
+            return formatted;
+          }
+          if (prevNotes.includes(data.pointers[0])) {
+            return prevNotes;
+          }
+          return `${prevNotes.trim()}\n\nKey Takeaways:\n${formatted}`;
+        });
+
+        setNotesSaveStatus('✨ Auto-generated key pointers added to notebook notes!');
+      } else {
+        setNotesSaveStatus('✨ Could not extract extra pointers. Chat more with your teacher first!');
+      }
+    } catch (err: any) {
+      console.error('Failed to summarize lesson:', err);
+      setNotesSaveStatus('⚠️ Auto-summarization failed. Please try again.');
+    } finally {
+      setIsSummarizing(false);
     }
-  }, [subject, chapterName, chapterOrder, problem, step, hintLevelUsed, quizResult, isQuickPractice]);
+  };
 
-  // Stepper Config
+  // Core save notes function (used by manual button, auto-advance, and quiz completion)
+  const saveNotesInternal = async (notesToSave?: string, pointersToSave?: string[]) => {
+    try {
+      const notes = (notesToSave !== undefined ? notesToSave : studentNotes).trim();
+      let pointers = pointersToSave !== undefined ? pointersToSave : keyPointers;
+
+      // If pointers are empty, generate meaningful topic pointer
+      if (!pointers || pointers.length === 0) {
+        pointers = [`Completed guided interactive lesson and source analysis for ${chapterName}.`];
+      }
+
+      const finalNotes = notes || `Interactive study session with ${activeChar.name} exploring core concepts, foundational formulas, and real-world problem sets for ${chapterName}.`;
+      const finalTitle = sessionTitle.trim() || `${chapterName} Notes`;
+      const durationMinutes = Math.max(5, Math.round((Date.now() - sessionStartTime) / 60000));
+
+      const res = await fetch('/api/notebook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subjectName: subject,
+          sessionTitle: finalTitle,
+          keyPointers: pointers,
+          sessionNotes: finalNotes,
+          durationMinutes,
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        setSavedNotesReward(data.reward);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('notebook-entry-created', { detail: data.entry }));
+        }
+        return { success: true, reward: data.reward, entry: data.entry };
+      }
+      return { success: false, error: data.error };
+    } catch (err: any) {
+      console.error('Failed to auto-save notes:', err);
+      return { success: false, error: err.message };
+    }
+  };
+
+  // Save notes to student notebook in database (manual button click)
+  const handleSaveNotes = async () => {
+    setIsSavingNotes(true);
+    setNotesSaveStatus(null);
+    try {
+      const res = await saveNotesInternal();
+      if (res?.success) {
+        setNotesSaveStatus(res.reward?.message || '⭐ Notes saved to your notebook!');
+      } else {
+        setNotesSaveStatus('⚠️ Failed to save notes: ' + (res?.error || 'Server error'));
+      }
+    } catch (err: any) {
+      console.error('Failed to save notes:', err);
+      setNotesSaveStatus('⚠️ Error connecting to server to save notes.');
+    } finally {
+      setIsSavingNotes(false);
+    }
+  };
+
+  // Manual bullet pointer additions/removals
+  const handleAddCustomPointer = () => {
+    const trimmed = newPointerInput.trim();
+    if (!trimmed) return;
+    if (!keyPointers.includes(trimmed)) {
+      setKeyPointers((prev) => [...prev, trimmed]);
+    }
+    setNewPointerInput('');
+  };
+
+  const handleRemovePointer = (indexToRemove: number) => {
+    setKeyPointers((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  };
+
+  // Stepper Header Configuration
   const STEPS = [
-    { id: 'warmup', label: '1. Warm-up', icon: BookOpen },
-    { id: 'practice', label: '2. Practice', icon: Lightbulb },
-    { id: 'check', label: '3. Check (Quiz)', icon: BookmarkCheck },
-    { id: 'wrapup', label: '4. Wrap-up', icon: CheckCircle2 },
+    { id: 'lesson', label: '1. Companion Lesson & Notes', icon: BookOpen },
+    { id: 'check', label: '2. Source Knowledge Check', icon: BookmarkCheck },
+    { id: 'done', label: '3. Mastery Milestone', icon: CheckCircle2 },
   ];
-
-  const currentStepIdx = STEPS.findIndex((s) => s.id === step);
 
   return (
     <div className="space-y-6 pb-20">
-      {/* Resume Banner */}
-      {hasSavedSession && step === 'warmup' && (
-        <div className="bg-[#FEF3C7] border-2 border-[#FDE68A] p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in duration-200">
-          <div className="space-y-0.5">
-            <span className="text-xs font-heading font-black text-[#92400E] uppercase tracking-wider block">
-              In-Progress Session Detected
-            </span>
-            <p className="text-xs text-[#92400E] font-medium">
-              You have an unfinished session saved on this device. Would you like to resume where you left off?
-            </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleDiscardSavedSession}
-              className="px-3 py-1.5 rounded-xl text-xs font-heading font-bold text-stone-500 hover:text-stone-800 border border-stone-200 bg-white"
-            >
-              Start New
-            </button>
-            <button
-              type="button"
-              onClick={handleResumeSavedSession}
-              className="px-4 py-1.5 rounded-xl text-xs font-heading font-black text-white bg-[#D97706] hover:bg-[#B45309] shadow-2xs"
-            >
-              Resume Session
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Header Bar with Stepper & Save & Leave */}
-      {step !== 'done' && (
-        <div className="bg-white rounded-2xl border-2 border-stone-200 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Studio Header Bar */}
+      {phase !== 'done' && (
+        <div className="bg-white rounded-3xl border-2 border-stone-200 p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onNavigateToLearn}
-              className="w-8 h-8 rounded-xl bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-600 transition-colors"
+              className="w-9 h-9 rounded-2xl bg-stone-100 hover:bg-stone-200 flex items-center justify-center text-stone-600 transition-colors cursor-pointer"
               title="Return to learning tree"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div>
-              <div className="text-[10px] font-heading font-extrabold uppercase tracking-wider text-stone-400">
-                Guided Study Studio &bull; {subject}
+              <div className="text-[10px] font-heading font-black uppercase tracking-wider text-[#15803D] flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-pulse" />
+                Conversational Study Studio &bull; {subject}
               </div>
-              <h1 className="text-base font-heading font-black text-[#1F2937]">
+              <h1 className="text-base sm:text-lg font-heading font-black text-[#1F2937]">
                 {chapterName}
               </h1>
             </div>
           </div>
 
-          {/* Stepper Indicator */}
-          {!isQuickPractice && (
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              {STEPS.map((s, idx) => {
-                const Icon = s.icon;
-                const isPassed = currentStepIdx > idx;
-                const isCurrent = currentStepIdx === idx;
+          {/* Stepper Progress Badges */}
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {STEPS.map((s) => {
+              const Icon = s.icon;
+              const isCurrent = phase === s.id;
+              const isPassed = phase === 'check' && s.id === 'lesson';
 
-                return (
-                  <div
-                    key={s.id}
-                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-heading font-bold transition-all ${
-                      isCurrent
-                        ? 'bg-[#15803D] text-white shadow-2xs'
-                        : isPassed
-                        ? 'bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]'
-                        : 'bg-stone-100 text-stone-400 opacity-60'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">{s.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Quick Practice Mode indicator */}
-          {isQuickPractice && (
-            <span className="text-xs font-heading font-black px-3 py-1 bg-amber-100 text-amber-900 border border-amber-300 rounded-full">
-              Quick Practice Mode (Ad-hoc)
-            </span>
-          )}
+              return (
+                <div
+                  key={s.id}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition-all ${
+                    isCurrent
+                      ? 'bg-[#15803D] text-white shadow-2xs'
+                      : isPassed
+                      ? 'bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]'
+                      : 'bg-stone-100 text-stone-400 opacity-60'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{s.label}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {/* STEP 1: WARM-UP */}
-      {step === 'warmup' && (
-        <WarmupStep
-          subject={subject}
-          chapterName={chapterName}
-          onComplete={() => setStep('practice')}
-          onOpenCompanionChat={() => {
-            setDockInitialTab('chat');
-            setIsDockOpen(true);
-          }}
-        />
+      {/* PHASE 1: CONVERSATIONAL LESSON & LIVE NOTEBOOK */}
+      {phase === 'lesson' && (
+        <div className="space-y-6">
+          {/* Mobile Tab Switcher (< 1024px) */}
+          <div className="lg:hidden bg-white rounded-2xl border-2 border-stone-200 p-1.5 flex items-center gap-1 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setMobileTab('chat')}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-heading font-black flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                mobileTab === 'chat'
+                  ? 'bg-[#15803D] text-white shadow-xs'
+                  : 'bg-stone-50 hover:bg-stone-100 text-[#4B5563]'
+              }`}
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span>Teacher Chat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileTab('notes')}
+              className={`flex-1 py-2 px-3 rounded-xl text-xs font-heading font-black flex items-center justify-center gap-2 cursor-pointer transition-all ${
+                mobileTab === 'notes'
+                  ? 'bg-[#15803D] text-white shadow-xs'
+                  : 'bg-stone-50 hover:bg-stone-100 text-[#4B5563]'
+              }`}
+            >
+              <FileText className="w-4 h-4" />
+              <span>My Notebook</span>
+            </button>
+          </div>
+
+          {/* Desktop Side-by-Side Grid (60% Chat / 40% Notebook) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN: COMPANION TEACHER CHAT */}
+            <div
+              className={`lg:col-span-7 flex flex-col h-[680px] bg-white rounded-3xl border-2 border-stone-200 shadow-xs overflow-hidden ${
+                mobileTab === 'chat' ? 'flex' : 'hidden lg:flex'
+              }`}
+            >
+              {/* Teacher Header */}
+              <div className="px-5 py-3.5 border-b-2 border-stone-100 bg-stone-50/80 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-white border-2 border-stone-200 flex items-center justify-center text-xl shadow-xs">
+                    {activeChar.avatar}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-xs sm:text-sm font-heading font-black text-[#1F2937]">
+                        {activeChar.name}
+                      </h2>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-heading font-black uppercase tracking-wider bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
+                        Teacher &amp; Socratic Tutor
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#4B5563] truncate">
+                      Teaching <strong className="text-[#1F2937]">{chapterName}</strong>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-xs text-[#15803D] font-heading font-bold">
+                  <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-ping" />
+                  Live Lesson
+                </div>
+              </div>
+
+              {/* Chat Message Stream */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-stone-50/40">
+                {/* Welcoming Lesson Opener Card if chat is quiet */}
+                {messages.length === 0 && (
+                  <div className="bg-white border-2 border-emerald-200/80 rounded-2xl p-5 shadow-xs text-center space-y-3 animate-in fade-in duration-300">
+                    <div className="w-12 h-12 rounded-2xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center mx-auto text-2xl shadow-2xs">
+                      {activeChar.avatar}
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-heading font-black text-[#1F2937]">
+                        Welcome to {chapterName}!
+                      </h3>
+                      <p className="text-xs text-[#4B5563] max-w-sm mx-auto leading-relaxed">
+                        I&apos;m your personal tutor for this session. We&apos;ll explore the foundational concepts, break down step-by-step examples together, and jot down notes as we go!
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleStartInteractiveLesson}
+                      className="px-5 py-2.5 rounded-xl font-heading font-black text-xs text-white bg-[#15803D] hover:bg-[#166534] shadow-xs transition-all flex items-center justify-center gap-2 mx-auto cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Start Interactive Lesson with {activeChar.name}</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Message Bubbles */}
+                {messages.map((m) => {
+                  const isUser = m.role === 'user';
+                  const isMentor = m.role === 'mentor';
+
+                  return (
+                    <div
+                      key={m.id}
+                      className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
+                    >
+                      {!isUser && (
+                        <div className="w-8 h-8 rounded-xl bg-white border border-stone-200 flex items-center justify-center text-sm shadow-2xs shrink-0 self-start mt-1">
+                          {activeChar.avatar}
+                        </div>
+                      )}
+
+                      <div
+                        className={`max-w-[85%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
+                          isUser
+                            ? 'bg-[#15803D] text-white rounded-br-xs shadow-xs font-medium'
+                            : isMentor
+                            ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] rounded-bl-xs font-medium'
+                            : 'bg-white text-[#1F2937] border border-stone-200/90 rounded-bl-xs shadow-2xs font-normal'
+                        }`}
+                      >
+                        {m.content}
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Companion Thinking / Typing Indicator */}
+                {isChatLoading && (
+                  <div className="flex gap-3 justify-start items-center">
+                    <div className="w-8 h-8 rounded-xl bg-white border border-stone-200 flex items-center justify-center text-sm shadow-2xs shrink-0">
+                      {activeChar.avatar}
+                    </div>
+                    <div className="bg-white border border-stone-200 rounded-2xl rounded-bl-xs px-4 py-2.5 flex items-center gap-1.5 shadow-2xs">
+                      <div className="w-2 h-2 rounded-full bg-[#15803D] animate-bounce" />
+                      <div
+                        className="w-2 h-2 rounded-full bg-[#15803D] animate-bounce"
+                        style={{ animationDelay: '0.2s' }}
+                      />
+                      <div
+                        className="w-2 h-2 rounded-full bg-[#15803D] animate-bounce"
+                        style={{ animationDelay: '0.4s' }}
+                      />
+                      <span className="text-[11px] text-stone-500 font-medium ml-2">
+                        {activeChar.name} is formulating guidance...
+                      </span>
+                    </div>
+                  </div>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Quick Action Suggestion Chips */}
+              <div className="px-4 py-2 border-t border-stone-100 bg-white flex items-center gap-2 overflow-x-auto no-scrollbar">
+                {QUICK_CHIPS.map((chip, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleSendChatMessage(chip)}
+                    className="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-heading font-bold text-[#15803D] bg-[#DCFCE7]/70 hover:bg-[#DCFCE7] border border-[#86EFAC] transition-all cursor-pointer flex items-center gap-1"
+                  >
+                    <Lightbulb className="w-3 h-3 text-[#15803D]" />
+                    <span>{chip}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Chat Input Bar */}
+              <div className="p-3 sm:p-4 border-t-2 border-stone-100 bg-white">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSendChatMessage();
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    placeholder={`Ask ${activeChar.name} a question or explain your thought process...`}
+                    disabled={isChatLoading}
+                    className="flex-1 bg-stone-50 border-2 border-stone-200 rounded-2xl px-4 py-2.5 text-xs sm:text-sm text-[#1F2937] placeholder-stone-400 focus:outline-hidden focus:border-[#15803D] focus:bg-white transition-all disabled:opacity-50"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!chatInput.trim() || isChatLoading}
+                    className="w-10 h-10 rounded-2xl bg-[#15803D] text-white hover:bg-[#166534] disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center shrink-0 shadow-xs transition-all cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: LIVE STUDENT NOTEBOOK STUDIO */}
+            <div
+              className={`lg:col-span-5 flex flex-col h-[680px] bg-white rounded-3xl border-2 border-stone-200 shadow-xs overflow-hidden ${
+                mobileTab === 'notes' ? 'flex' : 'hidden lg:flex'
+              }`}
+            >
+              {/* Notebook Header */}
+              <div className="px-5 py-3.5 border-b-2 border-stone-100 bg-stone-50/80 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center font-bold text-xs border border-[#86EFAC]">
+                    <FileText className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-xs sm:text-sm font-heading font-black text-[#1F2937]">
+                      Study Notebook
+                    </h2>
+                    <p className="text-[10px] text-stone-500 font-medium">
+                      Jot observations &amp; synthesize dialogue
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleSaveNotes}
+                  disabled={isSavingNotes}
+                  className="px-3 py-1.5 rounded-xl text-xs font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] disabled:opacity-50 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  {isSavingNotes ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                  <span>Save Notes</span>
+                </button>
+              </div>
+
+              {/* Status Toast Banner */}
+              {notesSaveStatus && (
+                <div className="px-4 py-2 bg-[#DCFCE7] border-b border-[#86EFAC] text-[#166534] text-xs font-heading font-bold flex items-center gap-2 animate-in fade-in duration-200">
+                  <Check className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
+                  <span className="truncate">{notesSaveStatus}</span>
+                </div>
+              )}
+
+              {/* Scrollable Notebook Workspace */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 bg-white">
+                {/* Session Title Field */}
+                <div className="space-y-1">
+                  <label className="text-[10px] font-heading font-black uppercase tracking-wider text-stone-400 block">
+                    Session Title
+                  </label>
+                  <input
+                    type="text"
+                    value={sessionTitle}
+                    onChange={(e) => setSessionTitle(e.target.value)}
+                    className="w-full bg-stone-50 border-2 border-stone-200 rounded-xl px-3 py-1.5 text-xs font-heading font-bold text-[#1F2937] focus:outline-hidden focus:border-[#15803D] focus:bg-white"
+                  />
+                </div>
+
+                {/* Live Notes Textarea */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[10px] font-heading font-black uppercase tracking-wider text-stone-400">
+                      My Personal Notes &amp; Thoughts
+                    </label>
+                    <span className="text-[10px] text-stone-400">
+                      {studentNotes.length} chars
+                    </span>
+                  </div>
+                  <textarea
+                    value={studentNotes}
+                    onChange={(e) => setStudentNotes(e.target.value)}
+                    rows={5}
+                    placeholder="Type formulas, derivations, questions, or key steps as you talk with your teacher..."
+                    className="w-full bg-stone-50 border-2 border-stone-200 rounded-2xl p-3 text-xs leading-relaxed text-[#1F2937] placeholder-stone-400 focus:outline-hidden focus:border-[#15803D] focus:bg-white resize-none"
+                  />
+                </div>
+
+                {/* AI Revision Pointers Section */}
+                <div className="space-y-2.5 pt-2 border-t border-stone-100">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
+                      <span className="text-xs font-heading font-black text-[#1F2937]">
+                        Key Takeaway Pointers
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleSummarizeLesson}
+                      disabled={isSummarizing || (messages.length === 0 && !studentNotes.trim())}
+                      className="px-2.5 py-1 rounded-xl text-[11px] font-heading font-black text-[#92400E] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FDE68A] disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
+                      title="Summarize chat and notes into revision bullet points"
+                    >
+                      {isSummarizing ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-[#D97706]" />
+                      ) : (
+                        <Sparkles className="w-3 h-3 text-[#D97706]" />
+                      )}
+                      <span>✨ Summarize Lesson</span>
+                    </button>
+                  </div>
+
+                  {/* Bullet Pointers List */}
+                  {keyPointers.length === 0 ? (
+                    <div className="p-4 rounded-2xl border-2 border-dashed border-stone-200 text-center space-y-1">
+                      <p className="text-xs text-stone-400 font-medium">
+                        No takeaway pointers yet.
+                      </p>
+                      <p className="text-[11px] text-stone-400">
+                        Chat with your companion and click <strong className="text-stone-600">Summarize Lesson</strong> or add points manually below.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {keyPointers.map((ptr, idx) => (
+                        <div
+                          key={idx}
+                          className="group p-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-start justify-between gap-2 text-xs text-[#1F2937] leading-relaxed animate-in fade-in duration-200"
+                        >
+                          <div className="flex items-start gap-2 min-w-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#15803D] shrink-0 mt-1.5" />
+                            <span>{ptr}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePointer(idx)}
+                            className="text-stone-400 hover:text-red-500 opacity-60 group-hover:opacity-100 transition-opacity p-0.5 cursor-pointer shrink-0"
+                            title="Remove pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Add Custom Pointer Input */}
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={newPointerInput}
+                      onChange={(e) => setNewPointerInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddCustomPointer();
+                        }
+                      }}
+                      placeholder="Add an extra key formula or takeaway..."
+                      className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3 py-1.5 text-xs text-[#1F2937] placeholder-stone-400 focus:outline-hidden focus:border-[#15803D] focus:bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomPointer}
+                      disabled={!newPointerInput.trim()}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-heading font-black text-stone-600 bg-stone-100 hover:bg-stone-200 disabled:opacity-40 transition-all cursor-pointer flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Action Bar: Ready for Source Knowledge Check */}
+          <div className="bg-gradient-to-r from-[#DCFCE7] via-white to-[#FEF3C7] rounded-3xl border-2 border-[#86EFAC] p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#15803D]" />
+                <span className="text-xs font-heading font-black uppercase tracking-wider text-[#166534]">
+                  Phase 1 Complete? Take the Knowledge Check
+                </span>
+              </div>
+              <h3 className="text-sm sm:text-base font-heading font-black text-[#1F2937]">
+                Ready to verify your understanding against textbook sources?
+              </h3>
+              <p className="text-xs text-[#4B5563] max-w-xl">
+                Test your mastery against real curriculum source citations. Passing this check updates your accuracy, awards +40 XP, and unlocks the next chapter on the learning tree!
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={async () => {
+                if (!savedNotesReward) {
+                  saveNotesInternal();
+                }
+                setPhase('check');
+              }}
+              className="px-6 py-3.5 rounded-2xl font-heading font-black text-xs sm:text-sm text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer active:translate-y-0.5"
+            >
+              <BookmarkCheck className="w-4 h-4" />
+              <span>Take Source Knowledge Check &rarr;</span>
+            </button>
+          </div>
+        </div>
       )}
 
-      {/* STEP 2: PRACTICE */}
-      {step === 'practice' && (
-        <PracticeStep
-          subject={subject}
-          chapterName={chapterName}
-          problem={problem}
-          onChangeProblem={(newP) => setProblem(newP)}
-          onOpenHelpLadder={() => {
-            setDockInitialTab('ladder');
-            setIsDockOpen(true);
-          }}
-          onSolved={() => {
-            if (isQuickPractice) {
-              setStep('wrapup');
-            } else {
-              setStep('check');
-            }
-          }}
-        />
-      )}
-
-      {/* STEP 3: CHECK (MANDATORY GATE) */}
-      {step === 'check' && (
+      {/* PHASE 2: SOURCE-GROUNDED KNOWLEDGE CHECK */}
+      {phase === 'check' && (
         <CheckStep
           subject={subject}
           chapterName={chapterName}
-          onCheckPassed={(res) => {
+          onCheckPassed={async (res) => {
             setQuizResult(res);
-            setStep('wrapup');
+            let reward = savedNotesReward;
+            if (!reward) {
+              const saveRes = await saveNotesInternal();
+              if (saveRes?.reward) {
+                reward = saveRes.reward;
+              }
+            }
+            const totalEarnedXp = (res.earnedXp || 40) + (reward?.scoreEarned || 0);
+            const totalStars = (reward?.starsEarned || 0) + (res.isCorrect ? 3 : 1);
+            setSummaryData({
+              subject,
+              chapterName,
+              totalXp: totalEarnedXp,
+              stars: totalStars,
+              currentStreak: reward?.currentStreak || 3,
+              chapterMastered: Boolean(res.chapterMastered),
+              unlockedNextChapter: res.unlockedNextChapter || null,
+              durationMinutes: Math.max(10, Math.round((Date.now() - sessionStartTime) / 60000)),
+            });
+            setPhase('done');
           }}
-          onSaveAndLeave={() => {
-            onNavigateToLearn();
-          }}
+          onSaveAndLeave={onNavigateToLearn}
         />
       )}
 
-      {/* STEP 4: WRAP-UP */}
-      {step === 'wrapup' && (
-        <WrapupStep
-          subject={subject}
-          chapterName={chapterName}
-          problem={problem}
-          quizResult={quizResult}
-          onSessionSaved={(summary) => {
-            setSummaryData(summary);
-            setStep('done');
-          }}
-        />
-      )}
-
-      {/* STEP 5: DONE CARD */}
-      {step === 'done' && summaryData && (
+      {/* PHASE 3: DONE & MASTERY RECOGNITION */}
+      {phase === 'done' && summaryData && (
         <SessionDoneCard
           summary={summaryData}
           onReturnToTree={onNavigateToLearn}
           onViewNotes={onNavigateToNotes}
         />
       )}
-
-      {/* Companion Dock (Slide-over drawer on desktop, bottom-sheet on mobile) */}
-      <CompanionDock
-        subject={subject}
-        problem={problem}
-        isOpen={isDockOpen}
-        onToggle={() => setIsDockOpen(!isDockOpen)}
-        onHintRevealed={(tier) => {
-          if (tier > hintLevelUsed) setHintLevelUsed(tier);
-        }}
-        activeTab={dockInitialTab}
-      />
     </div>
   );
 }

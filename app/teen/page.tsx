@@ -180,7 +180,7 @@ function TeenPortalInner() {
                 />
               </div>
             ) : (
-              <MyNotesArchive onDiscussWithCompanion={handleDiscussNotebookEntry} />
+              <MyNotesArchive key={`${currentView}-${progressTab}`} onDiscussWithCompanion={handleDiscussNotebookEntry} />
             )}
           </div>
         </main>

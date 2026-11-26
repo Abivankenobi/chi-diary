@@ -180,8 +180,12 @@ export default function LearningJourneyCard({
     };
 
     window.addEventListener('learning-progress-updated', handleProgressUpdate);
+    window.addEventListener('focus', handleProgressUpdate);
+    window.addEventListener('popstate', handleProgressUpdate);
     return () => {
       window.removeEventListener('learning-progress-updated', handleProgressUpdate);
+      window.removeEventListener('focus', handleProgressUpdate);
+      window.removeEventListener('popstate', handleProgressUpdate);
     };
   }, [selectedSubject]);
 
@@ -210,10 +214,15 @@ export default function LearningJourneyCard({
   const activeColorKey = activeSubjectObj?.color || 'emerald';
   const currentAccent = THEME_ACCENTS[activeColorKey] || THEME_ACCENTS.emerald;
 
-  const currentXp = journey.currentXp || 680;
-  const nextLevelXp = journey.nextLevelXp || 800;
-  const level = journey.level || 4;
-  const progressPercent = Math.min(100, Math.round((currentXp / nextLevelXp) * 100));
+  const currentXp = journey.currentXp ?? 0;
+  const nextLevelXp = journey.nextLevelXp ?? 100;
+  const baseXp = journey.levelBaseXp ?? 0;
+  const level = journey.level ?? 1;
+  const levelTitle = journey.levelTitle || 'Master Learner';
+  const progressPercent = Math.min(
+    100,
+    Math.max(0, Math.round(((currentXp - baseXp) / Math.max(1, nextLevelXp - baseXp)) * 100))
+  );
 
   const weekDays = [
     { label: 'M', active: journey.weeklyConsistency?.mon ?? true, isToday: false },
@@ -244,7 +253,7 @@ export default function LearningJourneyCard({
           </div>
         </div>
         <span className="text-xs font-heading font-extrabold bg-[#DCFCE7] text-[#166534] border-2 border-[#86EFAC] px-3.5 py-1 rounded-xl tabular-nums">
-          Level {level}
+          Level {level} &bull; {levelTitle}
         </span>
       </div>
 

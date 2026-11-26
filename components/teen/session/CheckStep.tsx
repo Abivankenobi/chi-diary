@@ -40,7 +40,10 @@ export default function CheckStep({
     setResult(null);
     setSelectedIdx(null);
     try {
-      const res = await fetch(`/api/learning-journey/quiz?subject=${encodeURIComponent(subject)}`);
+      const url = chapterName
+        ? `/api/learning-journey/quiz?subject=${encodeURIComponent(subject)}&topic=${encodeURIComponent(chapterName)}`
+        : `/api/learning-journey/quiz?subject=${encodeURIComponent(subject)}`;
+      const res = await fetch(url);
       const data = await res.json();
       if (data.quiz) {
         setQuiz(data.quiz);
@@ -54,7 +57,7 @@ export default function CheckStep({
 
   useEffect(() => {
     loadQuiz();
-  }, [subject]);
+  }, [subject, chapterName]);
 
   const handleSubmit = async () => {
     if (selectedIdx === null || !quiz) return;

@@ -65,10 +65,10 @@ def create_source_quiz(req: GenerateQuizRequest, request: Request):
     return {"success": True, "quiz": quiz}
 
 @router.get("/quiz")
-def get_subject_quiz(request: Request, subject: Optional[str] = "Mathematics"):
+def get_subject_quiz(request: Request, subject: Optional[str] = "Mathematics", topic: Optional[str] = None):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
-    quiz = get_active_source_quiz(subject or "Mathematics", target_id)
+    quiz = get_active_source_quiz(subject or "Mathematics", target_id, topic=topic)
     return {"success": True, "quiz": quiz}
 
 @router.post("/source-quiz/{quiz_id}/submit")

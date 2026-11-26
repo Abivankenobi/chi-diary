@@ -7,20 +7,32 @@ from backend.database import SessionLocal
 from backend.models_orm import User, StudySchedule, GamificationProfile, StudyEvent
 from backend.utils import now_iso
 
-#Level Thresholds
+# Level Thresholds & Titles
 LEVEL_THRESHOLDS = [
-    (0, 99, 1, 'Sprout Scholar'),
-    (100, 249, 2, 'Focus Explorer'),
-    (250, 499, 3, 'Quest Scholar'),
-    (500, 999999, 4, 'Master Learner')
+    (0, 99, 1, 'Sprout Scholar 🌱'),
+    (100, 249, 2, 'Focus Explorer 🌿'),
+    (250, 499, 3, 'Quest Scholar 🌟'),
+    (500, 799, 4, 'Master Learner 🏆'),
+    (800, 1199, 5, 'Scholar Adept ⚡'),
+    (1200, 1799, 6, 'Concept Master 🎓'),
+    (1800, 2499, 7, 'Grandmaster Sage 🔮'),
+    (2500, 3299, 8, 'Luminary Polymath 🌌'),
 ]
 
 def calculate_level(score: int) -> Tuple[int, str, int, int]:
     """Returns (level, title, current_level_base, next_level_target)"""
+    if score < 0:
+        score = 0
     for low, high, lvl, title in LEVEL_THRESHOLDS:
         if low <= score <= high:
             return lvl, title, low, high + 1
-    return 1, 'Sprout Scholar', 0, 99
+    # Open-ended scaling for Level 9+
+    extra = score - 3300
+    additional = (extra // 1000) + 1
+    lvl = 8 + additional
+    base = 3300 + (additional - 1) * 1000
+    target = base + 1000
+    return lvl, f"Legendary Scholar Lv.{lvl} ⭐", base, target
 
 def ensure_user_exists(db, user_id: str):
     now = now_iso()

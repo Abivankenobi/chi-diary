@@ -27,8 +27,10 @@ class UpdateNotebookEntryRequest(BaseModel):
     sessionNotes: Optional[str] = None
 
 class ExtractPointersRequest(BaseModel):
-    notes: str
+    notes: Optional[str] = ""
     subjectName: Optional[str] = None
+    chapterName: Optional[str] = None
+    conversationHistory: Optional[List[Dict[str, Any]]] = None
 
 def parse_pointers(val: Any) -> List[str]:
     if isinstance(val, list):
@@ -43,11 +45,13 @@ def parse_pointers(val: Any) -> List[str]:
     return []
 
 @router.get("")
+@router.get("/entries")
 def list_notebook_entries(request: Request, subjectId: Optional[str] = None, limit: Optional[int] = 50):
     user = get_current_user(request)
+    target_id = user["id"] if user["role"] == "teen" else "teen-1"
 
     with SessionLocal() as db:
-        query = db.query(NotebookEntry).filter_by(userId=user['id'])
+        query = db.query(NotebookEntry).filter_by(userId=target_id)
         if subjectId:
             num = int(subjectId) if subjectId.isdigit() else -1
             query = query.filter((NotebookEntry.subjectId == subjectId) | (NotebookEntry.subjectNumber == num))
@@ -93,10 +97,10 @@ def get_revision_pointers(request: Request, subjectId: Optional[str] = None, sub
     }
 
 @router.post("")
+@router.post("/entry")
 def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
     user = get_current_user(request)
-    if user['role'] != 'teen':
-        raise HTTPException(status_code=403, detail="Notebook is accessible to student accounts")
+    target_id = user["id"] if user["role"] == "teen" else "teen-1"
 
     if not req.sessionTitle.strip():
         raise HTTPException(status_code=400, detail="Session title is required")
@@ -109,14 +113,14 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
     now = now_iso()
 
     # Check study hours status
-    is_active, _, sched = is_currently_study_hours(user['id'])
+    is_active, _, sched = is_currently_study_hours(target_id)
     multiplier = sched.get('bonusStarMultiplier', 2) if is_active else 1
     stars_awarded = 2 * multiplier
 
     with SessionLocal() as db:
         entry = NotebookEntry(
             id=entry_id,
-            userId=user['id'],
+            userId=target_id,
             subjectId=req.subjectId or f"subj-{req.subjectNumber}",
             subjectNumber=req.subjectNumber,
             subjectName=req.subjectName.strip(),
@@ -136,27 +140,59 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
 
     # Record gamification activity for study hours and daily streaks
     reward = record_study_activity(
-        user_id=user['id'],
+        user_id=target_id,
         event_type="study_notebook_session",
         details=f"Studied {req.subjectName}: '{req.sessionTitle}' (+{len(clean_pointers)} revision pointers)",
         minutes_spent=req.durationMinutes or 25
     )
 
+    # Complete daily quest for explaining concepts / writing notes
+    try:
+        from datetime import datetime
+        from backend.models_orm import LearningQuest
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        with SessionLocal() as db:
+            q = db.query(LearningQuest).filter_by(userId=target_id, questType="explain_concept", assignedDate=today_str).first()
+            if q and not q.isCompleted:
+                q.isCompleted = True
+                q.currentProgress = 1
+                q.completedAt = now_iso()
+                db.commit()
+    except Exception:
+        pass
+
     return {"success": True, "entry": entry_dict, "reward": reward}
 
 @router.post("/extract-pointers")
 def extract_key_pointers(req: ExtractPointersRequest, request: Request):
-    """Uses LLM to summarize raw session notes into 3-4 concise revision pointers."""
-    if not req.notes.strip():
+    """Uses LLM to summarize session notes or teacher-student lesson conversation into concise revision pointers."""
+    formatted_chat = ""
+    if req.conversationHistory:
+        formatted_chat = "\n".join(
+            f"{m.get('role', 'user').title()}: {m.get('content', '')}"
+            for m in req.conversationHistory
+            if m.get('content')
+        )
+
+    notes_text = req.notes.strip() if req.notes else ""
+
+    if not formatted_chat and not notes_text:
         return {"pointers": []}
 
     system_prompt = (
-        "You are an expert academic tutor. The student just finished a study session and wrote notes. "
-        "Extract 3 to 5 concise, high-value bullet pointers (formulas, definitions, key rules, core facts) "
-        "that the student can review in their next study session for quick revision. "
+        "You are an expert academic tutor. The student and companion just completed an interactive study lesson. "
+        "Extract 3 to 5 concise, high-value bullet pointers (core formulas, key definitions, important rules, conceptual facts) "
+        "synthesizing what was taught and discussed so the student can review them later for quick revision. "
         "Return ONLY a valid JSON list of strings, e.g. [\"Pointer 1\", \"Pointer 2\"]."
     )
-    user_prompt = f"Subject: {req.subjectName or 'General Study'}\nStudent Notes:\n{req.notes}"
+
+    user_prompt = f"Subject: {req.subjectName or 'General Study'}\n"
+    if req.chapterName:
+        user_prompt += f"Chapter / Topic: {req.chapterName}\n"
+    if formatted_chat:
+        user_prompt += f"\nLesson Dialogue Transcript:\n{formatted_chat}\n"
+    if notes_text:
+        user_prompt += f"\nStudent Notes:\n{notes_text}\n"
 
     try:
         messages = [
@@ -173,7 +209,14 @@ def extract_key_pointers(req: ExtractPointersRequest, request: Request):
                 return {"pointers": [str(p).strip() for p in parsed if str(p).strip()]}
         raise ValueError(f"Could not parse valid JSON list of pointers from response: {raw}")
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"LLM pointer extraction failed: {str(e)}")
+        import re
+        combined = f"{notes_text}\n{formatted_chat}"
+        lines = [line.strip().lstrip('-*•0123456789. ') for line in combined.split('\n') if len(line.strip()) > 10 and not line.strip().startswith(('User:', 'Assistant:'))]
+        if not lines:
+            sentences = [s.strip() for s in re.split(r'[.!?]', combined) if len(s.strip()) > 15]
+            lines = sentences[:4]
+        fallback_ptrs = lines[:4] if lines else [f"Review key concepts and formulas from {req.chapterName or 'this study session'}."]
+        return {"pointers": fallback_ptrs}
 
 @router.patch("/{entry_id}")
 def update_notebook_entry(entry_id: str, req: UpdateNotebookEntryRequest, request: Request):

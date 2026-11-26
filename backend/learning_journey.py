@@ -460,7 +460,21 @@ def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> D
             if matched:
                 target_subject = matched.subject
             else:
-                target_subject = "Mathematics"
+                s_lower = target_subject.lower()
+                if any(k in s_lower for k in ["calc", "math", "algeb", "geom", "stat"]):
+                    target_subject = "Mathematics"
+                elif any(k in s_lower for k in ["phys", "chem", "sci", "mechanic"]):
+                    target_subject = "Science & Physics"
+                elif any(k in s_lower for k in ["bio", "life", "eco", "anat"]):
+                    target_subject = "Biology & Life Sciences"
+                elif any(k in s_lower for k in ["hist", "social", "civic", "gov", "revolut"]):
+                    target_subject = "History & Social Studies"
+                elif any(k in s_lower for k in ["eng", "lit", "writ", "read", "essay"]):
+                    target_subject = "English Literature"
+                elif any(k in s_lower for k in ["comp", "cs", "code", "prog", "algo", "data struct"]):
+                    target_subject = "Computer Science"
+                else:
+                    target_subject = "Mathematics"
 
         chapters = (
             db.query(Chapter)
@@ -469,10 +483,13 @@ def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> D
             .all()
         )
 
-        current_xp = gp.score if gp else 680
-        current_level = gp.level if gp else 4
-        level_thresholds = [0, 100, 250, 500, 800, 1200, 1800, 2500]
-        next_level_xp = level_thresholds[min(current_level, len(level_thresholds) - 1)]
+        from backend.gamification import calculate_level
+        current_xp = gp.score if gp else 0
+        current_level, level_title, base_xp, next_level_xp = calculate_level(current_xp)
+        if gp and (gp.level != current_level or gp.levelTitle != level_title):
+            gp.level = current_level
+            gp.levelTitle = level_title
+            db.commit()
 
         current_chapter = None
         for c in chapters:
@@ -487,6 +504,8 @@ def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> D
         return {
             "currentXp": current_xp,
             "level": current_level,
+            "levelTitle": level_title,
+            "levelBaseXp": base_xp,
             "nextLevelXp": next_level_xp,
             "currentPath": {
                 "subject": target_subject,
@@ -648,7 +667,7 @@ def generate_source_quiz(topic: str, subject: str = "Mathematics", user_id: str 
             userId=user_id,
             conversationId=conversation_id,
             subject=subject,
-            topic=data.get("topic", topic),
+            topic=topic if topic else data.get("topic", "Curriculum Topic"),
             sourceReference=data.get("sourceReference", "Chapter Notes"),
             omittedDetail=data.get("omittedDetail", "Key formula condition"),
             quizQuestion=data.get("quizQuestion", "What is the key condition?"),
@@ -662,10 +681,26 @@ def generate_source_quiz(topic: str, subject: str = "Mathematics", user_id: str 
         db.commit()
         return sq.to_dict()
 
-def get_active_source_quiz(subject: str = "Mathematics", user_id: str = "teen-1") -> Dict[str, Any]:
+def get_active_source_quiz(subject: str = "Mathematics", user_id: str = "teen-1", topic: Optional[str] = None) -> Dict[str, Any]:
     init_learning_journey_for_user(user_id)
     with SessionLocal() as db:
-        # 1. Check if there is an active pending quiz for this user and subject
+        # 1. If topic specified, look for pending quiz matching this topic
+        if topic:
+            topic_lower = topic.strip().lower()
+            pending_quizzes = db.query(SourceQuiz).filter(
+                SourceQuiz.userId == user_id,
+                SourceQuiz.subject == subject,
+                SourceQuiz.status == "PENDING"
+            ).all()
+            for q in pending_quizzes:
+                q_topic_lower = (q.topic or "").strip().lower()
+                if q_topic_lower and (q_topic_lower in topic_lower or topic_lower in q_topic_lower):
+                    return q.to_dict()
+
+            # If no pending quiz for this exact topic, generate one dynamically
+            return generate_source_quiz(topic.strip(), subject, user_id)
+
+        # 2. Check if there is an active pending quiz for this user and subject
         quiz = db.query(SourceQuiz).filter(
             SourceQuiz.userId == user_id,
             SourceQuiz.subject == subject,
@@ -675,22 +710,22 @@ def get_active_source_quiz(subject: str = "Mathematics", user_id: str = "teen-1"
         if quiz:
             return quiz.to_dict()
 
-        # 2. Check if a demo quiz exists for this subject
+        # 3. Check if a demo quiz exists for this subject
         for d in DEFAULT_SUBJECT_QUIZZES:
             if d["subject"] == subject or subject.lower() in d["subject"].lower():
                 existing = db.get(SourceQuiz, d["id"])
                 if existing:
                     return existing.to_dict()
 
-        # 3. If not found, generate one for the active chapter in this subject
+        # 4. If not found, generate one for the active chapter in this subject
         active_ch = db.query(Chapter).filter(
             Chapter.userId == user_id,
             Chapter.subject == subject,
             Chapter.isUnlocked == True,
             Chapter.isMastered == False
         ).order_by(Chapter.chapterOrder.asc()).first()
-        topic = active_ch.chapterName if active_ch else "Core Fundamentals"
-        return generate_source_quiz(topic, subject, user_id)
+        ch_topic = active_ch.chapterName if active_ch else "Core Fundamentals"
+        return generate_source_quiz(ch_topic, subject, user_id)
 
 def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -> Dict[str, Any]:
     now = now_iso()
@@ -705,11 +740,15 @@ def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -
         sq.status = "SUBMITTED"
         sq.answeredAt = now
 
-        # Update Gamification Profile XP
+        # Update Gamification Profile XP & Level
         earned_xp = 40 if is_correct else 10
         gp = db.query(GamificationProfile).filter_by(userId=user_id).first()
         if gp:
             gp.score += earned_xp
+            from backend.gamification import calculate_level
+            lvl, title, _, _ = calculate_level(gp.score)
+            gp.level = lvl
+            gp.levelTitle = title
             gp.updatedAt = now
 
         # Update Source Knowledge Check Quest
@@ -779,8 +818,8 @@ def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -
                 chapter.demonstratedAccuracy = round(chapter.passedAttempts / chapter.totalQuizAttempts, 2)
             chapter.updatedAt = now
 
-            # Check mastery condition: accuracy >= threshold (0.80) and attempts >= 2
-            if not chapter.isMastered and chapter.demonstratedAccuracy >= chapter.masteryThreshold and chapter.totalQuizAttempts >= 2:
+            # Check mastery condition: accuracy >= threshold (0.80) and at least 1 successful pass
+            if not chapter.isMastered and chapter.demonstratedAccuracy >= chapter.masteryThreshold and chapter.passedAttempts >= 1:
                 chapter.isMastered = True
                 chapter_mastered_just_now = True
 

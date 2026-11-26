@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDb } from '@/lib/database/db';
+import { calculateLevel } from '@/lib/gamification';
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
@@ -38,28 +39,16 @@ export async function GET(req: NextRequest) {
   schedule.enabled = Boolean(schedule.enabled);
   schedule.activeNowOverride = Boolean(schedule.activeNowOverride);
 
-  // Level thresholds
-  const score = profile.score;
-  let level = 1;
-  let levelTitle = 'Sprout Scholar 🌱';
-  let base = 0;
-  let target = 100;
+  // Dynamic Level Calculation
+  const score = profile.score || 0;
+  const levelInfo = calculateLevel(score);
 
-  if (score >= 500) {
-    level = 4;
-    levelTitle = 'Master Learner 🏆';
-    base = 500;
-    target = 1000;
-  } else if (score >= 250) {
-    level = 3;
-    levelTitle = 'Quest Scholar 🌟';
-    base = 250;
-    target = 500;
-  } else if (score >= 100) {
-    level = 2;
-    levelTitle = 'Focus Explorer 🌿';
-    base = 100;
-    target = 250;
+  if (profile.level !== levelInfo.level || profile.levelTitle !== levelInfo.levelTitle) {
+    db.prepare(`
+      UPDATE gamification_profiles
+      SET level = ?, levelTitle = ?, updatedAt = ?
+      WHERE userId = ?
+    `).run(levelInfo.level, levelInfo.levelTitle, now, targetUserId);
   }
 
   const isStudyHoursActive = Boolean(schedule.activeNowOverride || schedule.enabled);
@@ -71,11 +60,11 @@ export async function GET(req: NextRequest) {
 
   const fullProfile = {
     ...profile,
-    level,
-    levelTitle,
-    levelBaseXp: base,
-    levelTargetXp: target,
-    levelProgressPercent: Math.min(100, Math.max(0, Math.floor(((score - base) / (target - base)) * 100))),
+    level: levelInfo.level,
+    levelTitle: levelInfo.levelTitle,
+    levelBaseXp: levelInfo.baseXp,
+    levelTargetXp: levelInfo.nextLevelXp,
+    levelProgressPercent: levelInfo.progressPercent,
     studyHoursActive: isStudyHoursActive,
     studyHoursStatus: isStudyHoursActive ? 'Mandated study hours actively enforced by parent' : 'Off-hours mode',
     studySchedule: schedule,

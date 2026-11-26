@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
   try {
-    const { message, conversationId, characterId } = await req.json();
+    const { message, conversationId, characterId, lessonContext } = await req.json();
 
     if (!message || message.trim().length === 0) {
       return NextResponse.json({ error: 'Message cannot be empty' }, { status: 400 });
@@ -86,7 +86,8 @@ export async function POST(req: NextRequest) {
       user.id,
       currentConvId,
       message.trim(),
-      characterId || 'moss'
+      characterId || 'moss',
+      lessonContext
     );
 
     // 3. Save assistant / mentor response message

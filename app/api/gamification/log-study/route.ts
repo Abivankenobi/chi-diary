@@ -1,17 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDb } from '@/lib/database/db';
+import { calculateLevel } from '@/lib/gamification';
 import crypto from 'crypto';
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
+  const targetUserId = user.role === 'teen' ? user.id : 'teen-1';
   const { eventType, details, minutesSpent } = await req.json();
 
   const db = getDb();
   const now = new Date().toISOString();
 
   // Check schedule
-  const sched = db.prepare('SELECT * FROM study_schedules WHERE userId = ?').get(user.id) as any;
+  const sched = db.prepare('SELECT * FROM study_schedules WHERE userId = ?').get(targetUserId) as any;
   const isStudyHoursActive = Boolean(sched?.activeNowOverride || sched?.enabled);
   const multiplier = isStudyHoursActive ? (sched?.bonusStarMultiplier || 2) : 1;
   const baseStars = 2;
@@ -19,25 +21,26 @@ export async function POST(req: NextRequest) {
   const scoreEarned = (isStudyHoursActive ? 50 : 20) + 10;
 
   // Update profile
-  let profile = db.prepare('SELECT * FROM gamification_profiles WHERE userId = ?').get(user.id) as any;
+  let profile = db.prepare('SELECT * FROM gamification_profiles WHERE userId = ?').get(targetUserId) as any;
   if (!profile) {
     const today = new Date().toISOString().slice(0, 10);
     db.prepare(`
       INSERT INTO gamification_profiles (userId, score, stars, currentStreak, longestStreak, lastStudyDate, level, levelTitle, updatedAt)
       VALUES (?, 140, 8, 3, 4, ?, 2, 'Focus Explorer 🌿', ?)
-    `).run(user.id, today, now);
-    profile = db.prepare('SELECT * FROM gamification_profiles WHERE userId = ?').get(user.id) as any;
+    `).run(targetUserId, today, now);
+    profile = db.prepare('SELECT * FROM gamification_profiles WHERE userId = ?').get(targetUserId) as any;
   }
 
   const newScore = profile.score + scoreEarned;
   const newStars = profile.stars + starsEarned;
   const currentStreak = profile.currentStreak;
+  const levelInfo = calculateLevel(newScore);
 
   db.prepare(`
     UPDATE gamification_profiles
-    SET score = ?, stars = ?, updatedAt = ?
+    SET score = ?, stars = ?, level = ?, levelTitle = ?, updatedAt = ?
     WHERE userId = ?
-  `).run(newScore, newStars, now, user.id);
+  `).run(newScore, newStars, levelInfo.level, levelInfo.levelTitle, now, targetUserId);
 
   // Log study event
   db.prepare(`
@@ -45,7 +48,7 @@ export async function POST(req: NextRequest) {
     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
   `).run(
     'evt-' + crypto.randomUUID(),
-    user.id,
+    targetUserId,
     eventType || 'study_focus_block',
     isStudyHoursActive ? 1 : 0,
     starsEarned,

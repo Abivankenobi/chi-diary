@@ -92,6 +92,7 @@ export function CompanionChatProvider({
           conversationId,
           characterId,
           metadata: extraMetadata,
+          lessonContext: extraMetadata?.lessonContext || (extraMetadata?.chapterName ? { subject: extraMetadata.subject, chapterName: extraMetadata.chapterName } : undefined),
         }),
       });
 

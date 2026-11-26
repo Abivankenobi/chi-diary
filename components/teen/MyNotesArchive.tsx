@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { BookOpen, Clock, Star, MessageSquare, Search, Filter } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { BookOpen, Clock, Star, MessageSquare, Search, Filter, RefreshCw } from 'lucide-react';
 
 interface NotebookEntry {
   id: string;
@@ -37,17 +37,43 @@ export default function MyNotesArchive({ onDiscussWithCompanion }: MyNotesArchiv
   const [filterSubject, setFilterSubject] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  useEffect(() => {
-    fetch('/api/notebook/entries')
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.entries) {
-          setEntries(data.entries);
-        }
-      })
-      .catch((err) => console.error('Failed to load notebook archive:', err))
-      .finally(() => setLoading(false));
+  const loadArchive = useCallback(async () => {
+    setLoading(true);
+    try {
+      // Fetch from /api/notebook with automatic fallback to /api/notebook/entries
+      let res = await fetch('/api/notebook');
+      if (!res.ok) {
+        res = await fetch('/api/notebook/entries');
+      }
+      const data = await res.json();
+      if (data && Array.isArray(data.entries)) {
+        setEntries(data.entries);
+      }
+    } catch (err) {
+      console.error('Failed to load notebook archive:', err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadArchive();
+
+    const handleNewEntry = (e: any) => {
+      if (e?.detail) {
+        setEntries((prev) => [e.detail, ...prev.filter((item) => item.id !== e.detail.id)]);
+      } else {
+        loadArchive();
+      }
+    };
+
+    window.addEventListener('notebook-entry-created', handleNewEntry);
+    window.addEventListener('focus', loadArchive);
+    return () => {
+      window.removeEventListener('notebook-entry-created', handleNewEntry);
+      window.removeEventListener('focus', loadArchive);
+    };
+  }, [loadArchive]);
 
   const subjects = Array.from(new Set(entries.map((e) => e.subjectName)));
 
@@ -75,9 +101,20 @@ export default function MyNotesArchive({ onDiscussWithCompanion }: MyNotesArchiv
               Permanent memory of your study sessions, key takeaways, and AI-extracted pointers across all subjects.
             </p>
           </div>
-          <span className="text-xs font-heading font-black px-3 py-1 bg-stone-100 text-[#4B5563] rounded-full border border-stone-200 self-start sm:self-auto tabular-nums">
-            {filteredEntries.length} Saved Sessions
-          </span>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <span className="text-xs font-heading font-black px-3 py-1 bg-stone-100 text-[#4B5563] rounded-full border border-stone-200 tabular-nums">
+              {filteredEntries.length} Saved Sessions
+            </span>
+            <button
+              type="button"
+              onClick={loadArchive}
+              disabled={loading}
+              className="p-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600 transition-colors cursor-pointer disabled:opacity-50"
+              title="Refresh notes list"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
         </div>
 
         {/* Search Bar & Filter Pills */}
@@ -130,12 +167,22 @@ export default function MyNotesArchive({ onDiscussWithCompanion }: MyNotesArchiv
             Loading your study notes...
           </div>
         ) : filteredEntries.length === 0 ? (
-          <div className="p-12 text-center text-[#6B7280] space-y-2">
+          <div className="p-12 text-center text-[#6B7280] space-y-3">
             <BookOpen className="w-10 h-10 text-stone-300 mx-auto" />
-            <p className="text-sm font-heading font-bold text-[#1F2937]">No notes found</p>
-            <p className="text-xs text-stone-500 max-w-sm mx-auto">
-              Complete a guided study session on the Study tab to build your permanent revision notes.
-            </p>
+            <div className="space-y-1">
+              <p className="text-sm font-heading font-bold text-[#1F2937]">No notes found</p>
+              <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                Complete a guided study session on the Study tab to build your permanent revision notes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadArchive}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-heading font-bold text-white bg-[#15803D] hover:bg-[#166534] shadow-xs cursor-pointer transition-all"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh My Notes</span>
+            </button>
           </div>
         ) : (
           filteredEntries.map((entry) => (

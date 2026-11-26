@@ -49,6 +49,18 @@ def test_parent_configure_subjects():
     )
     assert teen_forbidden.status_code == 403
 
+    # Restore canonical 6 subjects for teen-1 so other tests and live UI stay clean
+    from backend.database import DEFAULT_SUBJECTS
+    restore_subjs = [
+        {"id": f"sub-teen-1-{num}", "subjectNumber": num, "name": name, "targetGoal": goal, "color": color}
+        for num, name, goal, color in DEFAULT_SUBJECTS
+    ]
+    client.post(
+        "/api/subjects?userId=teen-1",
+        headers={"x-user-id": "parent-1", "x-user-role": "parent"},
+        json={"subjects": restore_subjs}
+    )
+
 def test_running_notebook_end_to_end():
     # 1. Add a study session with main pointers to the running notebook
     post_resp = client.post(

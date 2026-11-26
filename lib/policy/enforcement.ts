@@ -23,7 +23,8 @@ export async function processTeenMessageWithEnforcement(
   userId: string,
   conversationId: string,
   userMessage: string,
-  characterId: string = 'moss'
+  characterId: string = 'moss',
+  lessonContext?: { subject?: string; chapterName?: string }
 ): Promise<EnforcementResult> {
   const activePolicies = getActivePolicies();
   const character = CHARACTERS[characterId] || CHARACTERS.moss;
@@ -72,9 +73,18 @@ export async function processTeenMessageWithEnforcement(
 - Preferred approach: ${sp.preferred_alternatives.join(', ')}`;
   }).join('\n\n');
 
+  const lessonInstructions = lessonContext?.chapterName
+    ? `\n\nActive Study Session Lesson:
+You are actively teaching the student the topic "${lessonContext.chapterName}" in ${lessonContext.subject || 'their current subject'}.
+- Act as an encouraging Socratic tutor and teacher.
+- Explain foundational concepts step-by-step using clear mental models.
+- Ask reflective guiding questions to test student intuition and walk through an example.
+- Keep responses concise (1-3 paragraphs) and conversational.`
+    : '';
+
   const systemPrompt = `${character.systemPromptFragment}
 
-You are conversing with a teenager inside their private AI diary.
+You are conversing with a teenager inside their private AI diary.${lessonInstructions}
 Active Family Policies:
 ${activePolicyInstructions || 'No custom parental policies active.'}
 
