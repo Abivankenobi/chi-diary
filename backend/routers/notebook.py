@@ -157,7 +157,14 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
                 q.isCompleted = True
                 q.currentProgress = 1
                 q.completedAt = now_iso()
-                db.commit()
+            # A study session of 15+ minutes completes the "focus sprint" quest
+            if (req.durationMinutes or 25) >= 15:
+                sprint = db.query(LearningQuest).filter_by(userId=target_id, questType="focus_sprint", assignedDate=today_str).first()
+                if sprint and not sprint.isCompleted:
+                    sprint.isCompleted = True
+                    sprint.currentProgress = 1
+                    sprint.completedAt = now_iso()
+            db.commit()
     except Exception:
         pass
 

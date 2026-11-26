@@ -34,11 +34,12 @@ interface StudySessionWorkspaceProps {
   onNavigateToNotes: () => void;
 }
 
-const QUICK_CHIPS = [
-  'Can you walk through a step-by-step example?',
-  'Why does this concept work this way?',
-  'Can you explain this with a simple real-world analogy?',
-  'What is a common mistake students make here?',
+// Shown until the topic-specific chips load (or if they can't be generated)
+const defaultChipsFor = (chapter: string) => [
+  `Can you walk me through a worked example of ${chapter}?`,
+  `Why does ${chapter} work the way it does?`,
+  `What do students most often get wrong in ${chapter}?`,
+  `Where is ${chapter} used in real life?`,
 ];
 
 export default function StudySessionWorkspace({
@@ -64,12 +65,46 @@ export default function StudySessionWorkspace({
     messages,
     isLoading: isChatLoading,
     characterId,
+    conversationId,
     sendMessage,
   } = useCompanionChat();
 
   const activeChar = CHARACTERS[characterId] || CHARACTERS.moss;
   const [chatInput, setChatInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Topic-aware Socratic chips for the current chapter
+  const [loadedChips, setLoadedChips] = useState<{ key: string; chips: string[] } | null>(null);
+  const chipsKey = `${subject}::${chapterName}`;
+  const quickChips =
+    loadedChips?.key === chipsKey ? loadedChips.chips : defaultChipsFor(chapterName);
+  useEffect(() => {
+    let cancelled = false;
+    const key = `${subject}::${chapterName}`;
+    fetch(
+      `/api/learning-journey/lesson-chips?subject=${encodeURIComponent(subject)}&chapter=${encodeURIComponent(chapterName)}`
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.chips) && data.chips.length > 0) {
+          setLoadedChips({ key, chips: data.chips });
+        }
+      })
+      .catch((err) => console.error('Failed to load lesson chips:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [subject, chapterName]);
+
+  // Only this lesson's part of the companion chat: from the first message sent for this chapter onwards.
+  // Used to ground the knowledge-check question in what was actually discussed.
+  const lessonTranscript = React.useMemo(() => {
+    const startIdx = messages.findIndex(
+      (m) => m.role === 'user' && m.metadata?.lessonContext?.chapterName === chapterName
+    );
+    if (startIdx === -1) return [];
+    return messages.slice(startIdx).map((m) => ({ role: m.role, content: m.content }));
+  }, [messages, chapterName]);
 
   // Notebook State
   const [sessionTitle, setSessionTitle] = useState(`${initialChapterName} Notes`);
@@ -473,7 +508,7 @@ export default function StudySessionWorkspace({
 
               {/* Quick Action Suggestion Chips */}
               <div className="px-4 py-2 border-t border-stone-100 bg-white flex items-center gap-2 overflow-x-auto no-scrollbar">
-                {QUICK_CHIPS.map((chip, idx) => (
+                {quickChips.map((chip, idx) => (
                   <button
                     key={idx}
                     type="button"
@@ -722,6 +757,8 @@ export default function StudySessionWorkspace({
         <CheckStep
           subject={subject}
           chapterName={chapterName}
+          conversationHistory={lessonTranscript}
+          conversationId={conversationId}
           onCheckPassed={async (res) => {
             setQuizResult(res);
             let reward = savedNotesReward;

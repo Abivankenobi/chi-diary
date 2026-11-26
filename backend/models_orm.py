@@ -479,9 +479,10 @@ class GamificationProfile(Base):
                 "scaffoldDepth": "nudge_first",
                 "dailyTargetMinutes": 35
             },
+            # Computed from real activity by learning_dynamic.compute_weekly_consistency
             "weeklyConsistency": self.weeklyConsistency or {
-                "mon": True, "tue": True, "wed": True, "thu": True, "fri": False, "sat": False, "sun": False,
-                "studyDaysThisWeek": 4, "restDaysAllowed": True
+                "mon": False, "tue": False, "wed": False, "thu": False, "fri": False, "sat": False, "sun": False,
+                "studyDaysThisWeek": 0, "restDaysAllowed": True
             },
             "updatedAt": self.updatedAt,
         }

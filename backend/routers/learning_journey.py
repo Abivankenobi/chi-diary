@@ -1,11 +1,15 @@
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Request, HTTPException
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, List
 from backend.auth_util import get_current_user
 from backend.learning_journey import (
     get_learning_journey_state, update_adaptive_pacing,
     evaluate_probabilistic_prompt, record_prompt_interaction,
-    generate_source_quiz, submit_source_quiz, get_active_source_quiz
+    generate_source_quiz, submit_source_quiz, get_active_source_quiz,
+    QuizGenerationError,
+)
+from backend.learning_dynamic import (
+    ensure_chapters_for_subject, generate_lesson_chips, resolve_student_id,
 )
 
 router = APIRouter(prefix="/api/learning-journey", tags=["learning-journey"])
@@ -26,9 +30,19 @@ class GenerateQuizRequest(BaseModel):
     topic: str
     subject: str = "Mathematics"
     conversationId: Optional[str] = None
+    # Messages from the companion lesson: [{"role": "user"|"assistant"|"mentor", "content": "..."}]
+    conversationHistory: Optional[List[Dict[str, Any]]] = None
 
 class SubmitQuizRequest(BaseModel):
     selectedOptionIndex: int
+
+class CurriculumSubject(BaseModel):
+    name: str
+    targetGoal: Optional[str] = None
+
+class PrepareCurriculumRequest(BaseModel):
+    subjects: List[CurriculumSubject]
+    userId: Optional[str] = None
 
 @router.get("")
 def get_journey(request: Request, subject: Optional[str] = None):
@@ -36,6 +50,27 @@ def get_journey(request: Request, subject: Optional[str] = None):
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
     state = get_learning_journey_state(target_id, subject=subject)
     return {"success": True, "journey": state}
+
+@router.post("/curriculum")
+def prepare_curriculum(req: PrepareCurriculumRequest, request: Request, background_tasks: BackgroundTasks):
+    """Generate chapter pathways for newly configured subjects in the background.
+
+    The journey endpoint also generates on first view, so this only removes the wait.
+    """
+    user = get_current_user(request)
+    target_id = resolve_student_id(user, req.userId if user["role"] == "parent" else None)
+    queued = 0
+    for subj in req.subjects:
+        if subj.name and subj.name.strip():
+            background_tasks.add_task(ensure_chapters_for_subject, target_id, subj.name, subj.targetGoal)
+            queued += 1
+    return {"success": True, "queued": queued}
+
+@router.get("/lesson-chips")
+def get_lesson_chips(request: Request, subject: str = "", chapter: str = ""):
+    user = get_current_user(request)
+    target_id = user["id"] if user["role"] == "teen" else "teen-1"
+    return {"success": True, "chips": generate_lesson_chips(subject, chapter, target_id)}
 
 @router.patch("/pacing")
 def patch_pacing(req: PacingUpdateRequest, request: Request):
@@ -61,14 +96,21 @@ def interact_prompt(impression_id: str, req: PromptInteractionRequest, request: 
 def create_source_quiz(req: GenerateQuizRequest, request: Request):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
-    quiz = generate_source_quiz(req.topic, req.subject, target_id, req.conversationId)
+    try:
+        quiz = generate_source_quiz(req.topic, req.subject, target_id, req.conversationId,
+                                    chat_history=req.conversationHistory)
+    except QuizGenerationError as e:
+        raise HTTPException(status_code=502, detail=str(e))
     return {"success": True, "quiz": quiz}
 
 @router.get("/quiz")
 def get_subject_quiz(request: Request, subject: Optional[str] = "Mathematics", topic: Optional[str] = None):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
-    quiz = get_active_source_quiz(subject or "Mathematics", target_id, topic=topic)
+    try:
+        quiz = get_active_source_quiz(subject or "Mathematics", target_id, topic=topic)
+    except QuizGenerationError as e:
+        raise HTTPException(status_code=502, detail=str(e))
     return {"success": True, "quiz": quiz}
 
 @router.post("/source-quiz/{quiz_id}/submit")
