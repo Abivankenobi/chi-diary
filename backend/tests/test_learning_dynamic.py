@@ -1,0 +1,217 @@
+"""Tests for the dynamic learning-journey pieces (run against the simulator LLM)."""
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from backend import learning_dynamic as ld
+from backend import learning_journey as lj
+from backend.database import SessionLocal
+from backend.models_orm import Chapter, LearningQuest, NotebookEntry, SourceQuiz, StudyEvent, User
+from backend.utils import now_iso
+
+TEEN = "teen-1"
+
+
+def _make_user() -> str:
+    """Fresh student per test, so tests don't depend on each other or on a reused test DB."""
+    user_id = f"t-{uuid.uuid4().hex[:12]}"
+    with SessionLocal() as db:
+        db.add(User(id=user_id, role="teen", displayName="Test", createdAt=now_iso(), updatedAt=now_iso()))
+        db.commit()
+    return user_id
+
+
+def _fake_llm(text):
+    return lambda *args, **kwargs: {"text": text, "provider": "test", "model": "test"}
+
+
+# ---------------------------------------------------------------- curriculum
+
+def test_custom_subject_gets_generated_chapters(monkeypatch):
+    payload = {"chapters": [
+        {"chapterOrder": i, "chapterName": f"Psych Chapter {i}", "description": f"About part {i}.",
+         "keyConcepts": ["a", "b"]}
+        for i in range(1, 6)
+    ]}
+    monkeypatch.setattr(ld, "call_llm", _fake_llm(json.dumps(payload)))
+
+    state = lj.get_learning_journey_state(_make_user(), subject="Psychology")
+
+    assert state["currentPath"]["subject"] == "Psychology"
+    names = [c["chapterName"] for c in state["chapters"]]
+    assert names == [f"Psych Chapter {i}" for i in range(1, 6)]
+    assert [c["isUnlocked"] for c in state["chapters"]] == [True, False, False, False, False]
+    assert not any(c["isMastered"] for c in state["chapters"])
+    assert state["chapters"][1]["prerequisiteChapterId"] == state["chapters"][0]["id"]
+
+
+def test_unknown_subject_is_not_remapped_to_mathematics():
+    # Simulator returns unusable JSON for the curriculum prompt -> generic pathway for *this* subject.
+    state = lj.get_learning_journey_state(_make_user(), subject="Chemistry")
+    assert state["currentPath"]["subject"] == "Chemistry"
+    assert len(state["chapters"]) == 5
+    assert all(c["subject"] == "Chemistry" for c in state["chapters"])
+    assert state["chapters"][0]["chapterName"] == "Foundations of Chemistry"
+
+
+def test_existing_subject_reused_case_insensitively(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ld, "generate_curriculum_for_subject", lambda *a, **k: calls.append(a) or [])
+    assert ld.ensure_chapters_for_subject(TEEN, "mathematics") == "Mathematics"
+    assert calls == []
+
+
+def test_ensure_chapters_is_idempotent():
+    user_id = _make_user()
+    ld.ensure_chapters_for_subject(user_id, "Astronomy")
+    ld.ensure_chapters_for_subject(user_id, "astronomy ")
+    with SessionLocal() as db:
+        assert db.query(Chapter).filter_by(userId=user_id).count() == 5
+
+
+def test_clean_chapters_rejects_too_few():
+    with pytest.raises(ValueError):
+        ld._clean_chapters([{"chapterName": "Only one"}])
+
+
+# ---------------------------------------------------------------- quizzes
+
+def test_quiz_prompt_includes_lesson_transcript(monkeypatch):
+    seen = {}
+    quiz = {
+        "topic": "Polynomial Operations", "sourceReference": "Algebra II, 4.2",
+        "omittedDetail": "Remainder theorem", "quizQuestion": "What is P(a)?",
+        "options": ["A", "B", "C", "D"], "correctOptionIndex": 2, "explanation": "Because.",
+    }
+
+    def fake(messages, **kwargs):
+        seen["user"] = messages[-1]["content"]
+        return {"text": json.dumps(quiz)}
+
+    monkeypatch.setattr(lj, "call_llm", fake)
+    history = [
+        {"role": "user", "content": "Teach me synthetic division"},
+        {"role": "assistant", "content": "Sure, we divide by x - a ..."},
+        {"role": "system", "content": "ignored"},
+    ]
+    result = lj.generate_source_quiz("Polynomial Operations", "Mathematics", TEEN, chat_history=history)
+
+    assert "Student: Teach me synthetic division" in seen["user"]
+    assert "Tutor: Sure, we divide by x - a ..." in seen["user"]
+    assert "ignored" not in seen["user"]
+    assert result["quizQuestion"] == "What is P(a)?"
+    assert result["status"] == "PENDING"
+    with SessionLocal() as db:
+        assert db.get(SourceQuiz, result["id"]).correctOptionIndex == 2
+
+
+def test_invalid_quiz_raises_instead_of_canned_fallback(monkeypatch):
+    monkeypatch.setattr(lj, "call_llm", _fake_llm(json.dumps({"quizQuestion": "Q", "options": ["only", "two"]})))
+    with pytest.raises(lj.QuizGenerationError):
+        lj.generate_source_quiz("Anything", "Mathematics", TEEN)
+
+
+def test_legacy_demo_quiz_is_skipped():
+    with SessionLocal() as db:
+        if not db.get(SourceQuiz, "sq-demo-1"):
+            db.add(SourceQuiz(
+                id="sq-demo-1", userId=TEEN, subject="Mathematics", topic="Quadratic Equations",
+                sourceReference="x", omittedDetail="x", quizQuestion="x", options=["a", "b", "c", "d"],
+                correctOptionIndex=1, explanation="x", status="PENDING", createdAt=now_iso(),
+            ))
+            db.commit()
+    quiz = lj.get_active_source_quiz("Mathematics", TEEN, topic="Quadratic Equations")
+    assert quiz["id"] != "sq-demo-1"
+
+
+# ---------------------------------------------------------------- chips
+
+def test_lesson_chips_from_llm(monkeypatch):
+    ld._chip_cache.clear()
+    qs = ["What is the Remainder Theorem?", "Synthetic vs long division?",
+          "How do I factor by grouping?", "Where are polynomials used?"]
+    monkeypatch.setattr(ld, "call_llm", _fake_llm(json.dumps({"questions": qs})))
+    assert ld.generate_lesson_chips("Mathematics", "Polynomial Operations", TEEN) == qs
+
+
+def test_lesson_chips_fallback_is_topic_specific():
+    ld._chip_cache.clear()
+    chips = ld.generate_lesson_chips("Physics", "Kinematics", TEEN)  # simulator -> fallback
+    assert len(chips) == 4
+    assert all("Kinematics" in c for c in chips)
+
+
+# ---------------------------------------------------------------- weekly consistency
+
+def test_weekly_consistency_reflects_real_activity():
+    user_id = _make_user()
+    with SessionLocal() as db:
+        # Fixed "now": Thursday 2026-11-26 15:00 local
+        now_local = datetime(2026, 11, 26, 15, 0).astimezone()
+        monday = now_local - timedelta(days=3)
+        last_week = now_local - timedelta(days=8)
+        db.add(StudyEvent(id=f"{user_id}-e1", userId=user_id, eventType="x", details="", createdAt=monday.astimezone(timezone.utc).isoformat()))
+        db.add(StudyEvent(id=f"{user_id}-e2", userId=user_id, eventType="x", details="", createdAt=last_week.astimezone(timezone.utc).isoformat()))
+        db.add(NotebookEntry(id=f"{user_id}-n1", userId=user_id, subjectName="Math", sessionTitle="t", keyPointers="[]",
+                             sessionNotes="n", createdAt=now_local.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")))
+        db.commit()
+
+        wc = ld.compute_weekly_consistency(db, user_id, now=now_local)
+
+    assert wc["mon"] is True and wc["thu"] is True
+    assert wc["tue"] is False and wc["wed"] is False and wc["fri"] is False
+    assert wc["studyDaysThisWeek"] == 2
+    assert wc["todayKey"] == "thu"
+
+
+# ---------------------------------------------------------------- quests
+
+def test_daily_quests_follow_student_history():
+    user_id = _make_user()
+    today = datetime.now().strftime("%Y-%m-%d")
+    ld.ensure_chapters_for_subject(user_id, "Geology")
+    with SessionLocal() as db:
+        db.add(SourceQuiz(
+            id=f"{user_id}-missed", userId=user_id, subject="Geology", topic="Plate Tectonics",
+            sourceReference="x", omittedDetail="x", quizQuestion="x", options=["a", "b", "c", "d"],
+            correctOptionIndex=0, explanation="x", status="SUBMITTED", isCorrect=False,
+            answeredAt=(datetime.now(timezone.utc) - timedelta(days=3)).isoformat(), createdAt=now_iso(),
+        ))
+        db.commit()
+        quests = ld.build_daily_quests(db, user_id, today, now_iso())
+
+    by_type = {q["questType"]: q for q in quests}
+    assert "Foundations of Geology" in by_type["explain_concept"]["title"]
+    assert "Foundations of Geology" in by_type["source_knowledge_check"]["title"]
+    assert "Plate Tectonics" in by_type["revise_concepts"]["title"]
+    assert by_type["revise_concepts"]["subject"] == "Geology"
+    assert "focus_sprint" in by_type  # last activity 3 days ago
+    assert not any(q["isCompleted"] for q in quests)
+
+
+def test_correct_quiz_completes_revise_quest():
+    user_id = _make_user()
+    today = datetime.now().strftime("%Y-%m-%d")
+    ld.ensure_chapters_for_subject(user_id, "Geology")
+    with SessionLocal() as db:
+        db.add(SourceQuiz(
+            id=f"{user_id}-missed", userId=user_id, subject="Geology", topic="Plate Tectonics",
+            sourceReference="x", omittedDetail="x", quizQuestion="x", options=["a", "b", "c", "d"],
+            correctOptionIndex=0, explanation="x", status="SUBMITTED", isCorrect=False,
+            answeredAt=now_iso(), createdAt=now_iso(),
+        ))
+        db.commit()
+    lj.init_learning_journey_for_user(user_id)
+    with SessionLocal() as db:
+        db.add(SourceQuiz(
+            id=f"{user_id}-retry", userId=user_id, subject="Geology", topic="Foundations of Geology",
+            sourceReference="x", omittedDetail="x", quizQuestion="x", options=["a", "b", "c", "d"],
+            correctOptionIndex=1, explanation="x", status="PENDING", createdAt=now_iso(),
+        ))
+        db.commit()
+    lj.submit_source_quiz(f"{user_id}-retry", 1, user_id)
+    with SessionLocal() as db:
+        q = db.query(LearningQuest).filter_by(userId=user_id, questType="revise_concepts", assignedDate=today).first()
+        assert q is not None and q.isCompleted

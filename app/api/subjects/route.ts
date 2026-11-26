@@ -67,6 +67,23 @@ export async function POST(req: NextRequest) {
 
   tx(subjects || []);
 
+  // Ask the backend to build a chapter pathway for any subject that doesn't have one yet.
+  // Fire-and-forget: the learning tree also generates on first view, this just removes the wait.
+  const toPrepare = ((subjects || []) as { name?: string; targetGoal?: string }[])
+    .map((s) => ({ name: (s.name || '').trim(), targetGoal: (s.targetGoal || '').trim() }))
+    .filter((s) => s.name);
+  if (toPrepare.length > 0) {
+    const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:8000';
+    fetch(`${backendUrl}/api/learning-journey/curriculum`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        cookie: req.headers.get('cookie') || '',
+      },
+      body: JSON.stringify({ subjects: toPrepare, userId: targetUserId }),
+    }).catch((err) => console.error('Failed to queue curriculum generation:', err));
+  }
+
   const updated = db.prepare(
     'SELECT * FROM study_subjects WHERE userId = ? ORDER BY subjectNumber ASC'
   ).all(targetUserId);

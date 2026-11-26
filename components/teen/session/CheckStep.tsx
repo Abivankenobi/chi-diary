@@ -18,6 +18,9 @@ interface SourceQuizData {
 interface CheckStepProps {
   subject: string;
   chapterName: string;
+  /** This lesson's companion chat; when present the question is generated from it. */
+  conversationHistory?: { role: string; content: string }[];
+  conversationId?: string | null;
   onCheckPassed: (quizResult: any) => void;
   onSaveAndLeave?: () => void;
 }
@@ -25,6 +28,8 @@ interface CheckStepProps {
 export default function CheckStep({
   subject,
   chapterName,
+  conversationHistory,
+  conversationId,
   onCheckPassed,
   onSaveAndLeave,
 }: CheckStepProps) {
@@ -32,6 +37,7 @@ export default function CheckStep({
   const [submitting, setSubmitting] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [result, setResult] = useState<any>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [quiz, setQuiz] = useState<SourceQuizData | null>(null);
 
@@ -39,17 +45,38 @@ export default function CheckStep({
     setLoading(true);
     setResult(null);
     setSelectedIdx(null);
+    setLoadError(null);
     try {
-      const url = chapterName
-        ? `/api/learning-journey/quiz?subject=${encodeURIComponent(subject)}&topic=${encodeURIComponent(chapterName)}`
-        : `/api/learning-journey/quiz?subject=${encodeURIComponent(subject)}`;
-      const res = await fetch(url);
-      const data = await res.json();
-      if (data.quiz) {
+      let res: Response;
+      if (chapterName && conversationHistory && conversationHistory.length > 0) {
+        // Fresh question grounded in what the student and companion just discussed
+        res = await fetch('/api/learning-journey/source-quiz/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: chapterName,
+            subject,
+            conversationId: conversationId || null,
+            conversationHistory,
+          }),
+        });
+      } else {
+        const url = chapterName
+          ? `/api/learning-journey/quiz?subject=${encodeURIComponent(subject)}&topic=${encodeURIComponent(chapterName)}`
+          : `/api/learning-journey/quiz?subject=${encodeURIComponent(subject)}`;
+        res = await fetch(url);
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.quiz) {
         setQuiz(data.quiz);
+      } else {
+        setQuiz(null);
+        setLoadError(data.detail || 'The knowledge check could not be generated right now.');
       }
     } catch (err) {
       console.error('Failed to load quiz:', err);
+      setQuiz(null);
+      setLoadError('Could not reach the server to load the knowledge check.');
     } finally {
       setLoading(false);
     }
@@ -87,6 +114,37 @@ export default function CheckStep({
       onCheckPassed(result);
     }
   };
+
+  if (!loading && !quiz && loadError) {
+    return (
+      <div className="bg-white rounded-3xl border-2 border-stone-200 p-8 space-y-4 text-center">
+        <AlertCircle className="w-8 h-8 text-amber-500 mx-auto" />
+        <h2 className="text-lg font-heading font-black text-[#1F2937]">
+          Knowledge check unavailable
+        </h2>
+        <p className="text-sm text-[#4B5563] max-w-md mx-auto">{loadError}</p>
+        <div className="flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={loadQuiz}
+            className="px-4 py-2 rounded-xl text-xs font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Try again</span>
+          </button>
+          {onSaveAndLeave && (
+            <button
+              type="button"
+              onClick={onSaveAndLeave}
+              className="px-4 py-2 rounded-xl text-xs font-heading font-bold text-stone-600 border border-stone-200 hover:bg-stone-50"
+            >
+              Save &amp; Resume Later
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (loading || !quiz) {
     return (

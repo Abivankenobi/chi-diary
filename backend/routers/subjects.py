@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Request, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 import uuid
@@ -6,6 +6,7 @@ from backend.auth_util import get_current_user
 from backend.database import SessionLocal
 from backend.models_orm import User, StudySubject
 from backend.utils import now_iso
+from backend.learning_dynamic import ensure_chapters_for_subject
 
 router = APIRouter(prefix="/api/subjects", tags=["subjects"])
 
@@ -40,7 +41,7 @@ def list_subjects(request: Request, userId: Optional[str] = None):
     return {"subjects": rows}
 
 @router.post("")
-def update_subjects(req: UpdateSubjectsRequest, request: Request, userId: Optional[str] = None):
+def update_subjects(req: UpdateSubjectsRequest, request: Request, background_tasks: BackgroundTasks, userId: Optional[str] = None):
     user = get_current_user(request)
     if user['role'] != 'parent':
         raise HTTPException(status_code=403, detail="Only parents can configure study subjects")
@@ -79,6 +80,11 @@ def update_subjects(req: UpdateSubjectsRequest, request: Request, userId: Option
                 db.add(new_sub)
 
         db.commit()
+
+        # Build a chapter pathway for each subject that does not have one yet (no-op for existing ones)
+        for subj in req.subjects:
+            if subj.name.strip():
+                background_tasks.add_task(ensure_chapters_for_subject, target_user_id, subj.name.strip(), subj.targetGoal.strip())
 
         subjects = db.query(StudySubject).filter_by(userId=target_user_id).order_by(StudySubject.subjectNumber.asc()).all()
         rows = [s.to_dict() for s in subjects]

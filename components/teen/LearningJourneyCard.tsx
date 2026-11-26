@@ -224,15 +224,20 @@ export default function LearningJourneyCard({
     Math.max(0, Math.round(((currentXp - baseXp) / Math.max(1, nextLevelXp - baseXp)) * 100))
   );
 
+  // Real activity per day of the current Mon-Sun week, computed by the backend
+  const wc: Record<string, boolean | number | string | undefined> = journey.weeklyConsistency || {};
+  const todayKey: string =
+    (typeof wc.todayKey === 'string' && wc.todayKey) ||
+    ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date().getDay()];
   const weekDays = [
-    { label: 'M', active: journey.weeklyConsistency?.mon ?? true, isToday: false },
-    { label: 'T', active: journey.weeklyConsistency?.tue ?? true, isToday: false },
-    { label: 'W', active: journey.weeklyConsistency?.wed ?? true, isToday: false },
-    { label: 'T', active: journey.weeklyConsistency?.thu ?? true, isToday: false },
-    { label: 'F', active: journey.weeklyConsistency?.fri ?? false, isToday: true },
-    { label: 'S', active: journey.weeklyConsistency?.sat ?? false, isToday: false },
-    { label: 'S', active: journey.weeklyConsistency?.sun ?? false, isToday: false },
-  ];
+    { key: 'mon', label: 'M' },
+    { key: 'tue', label: 'T' },
+    { key: 'wed', label: 'W' },
+    { key: 'thu', label: 'T' },
+    { key: 'fri', label: 'F' },
+    { key: 'sat', label: 'S' },
+    { key: 'sun', label: 'S' },
+  ].map((d) => ({ label: d.label, active: Boolean(wc[d.key]), isToday: d.key === todayKey }));
 
   // Alternating horizontal offsets for the vertical zigzag
   const zigzagOffsets = ['translate-x-0', '-translate-x-6', 'translate-x-6', '-translate-x-4', 'translate-x-0'];
@@ -499,7 +504,7 @@ export default function LearningJourneyCard({
                 ))}
               </div>
               <p className="text-[11px] text-[#4B5563] font-medium leading-tight">
-                {journey.weeklyConsistency?.studyDaysThisWeek || 4} study days this week &middot; Rest days are allowed.
+                {wc.studyDaysThisWeek ?? 0} study {wc.studyDaysThisWeek === 1 ? 'day' : 'days'} this week &middot; Rest days are allowed.
               </p>
             </div>
           </div>
