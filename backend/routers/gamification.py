@@ -27,6 +27,7 @@ class LogStudyRequest(BaseModel):
     eventType: str = "study_focus_block"
     details: str = "Completed study focus block"
     minutesSpent: Optional[int] = 20
+    subject: Optional[str] = None
 
 @router.get("/profile")
 def get_profile(request: Request, userId: Optional[str] = None):
@@ -62,10 +63,12 @@ def update_schedule(req: UpdateScheduleRequest, request: Request, userId: Option
 @router.post("/log-study")
 def log_study(req: LogStudyRequest, request: Request):
     user = get_current_user(request)
+    target_user_id = user['id'] if user['role'] == 'teen' else 'teen-1'
     result = record_study_activity(
-        user_id=user['id'],
+        user_id=target_user_id,
         event_type=req.eventType,
         details=req.details,
-        minutes_spent=req.minutesSpent or 15
+        minutes_spent=req.minutesSpent or 15,
+        subject=req.subject,
     )
     return {"success": True, "reward": result}

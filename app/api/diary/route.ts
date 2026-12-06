@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDb } from '@/lib/database/db';
+import { proxyToBackend } from '@/lib/backendProxy';
 import crypto from 'crypto';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const proxied = await proxyToBackend(req);
+  if (proxied) return proxied;
+
   const user = await getCurrentUser();
   if (user.role !== 'teen') {
     return NextResponse.json({ error: 'Diary is only accessible to teen account' }, { status: 403 });
@@ -20,13 +24,17 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const rawBody = await req.text();
+  const proxied = await proxyToBackend(req, rawBody);
+  if (proxied) return proxied;
+
   const user = await getCurrentUser();
   if (user.role !== 'teen') {
     return NextResponse.json({ error: 'Diary is only accessible to teen account' }, { status: 403 });
   }
 
   try {
-    const { title, content } = await req.json();
+    const { title, content } = JSON.parse(rawBody || '{}');
     if (!content || content.trim().length === 0) {
       return NextResponse.json({ error: 'Content cannot be empty' }, { status: 400 });
     }

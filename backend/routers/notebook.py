@@ -3,11 +3,12 @@ from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 import uuid
 import json
+from sqlalchemy import func
 from backend.auth_util import get_current_user
 from backend.database import SessionLocal
-from backend.models_orm import NotebookEntry
+from backend.models_orm import NotebookEntry, StudySubject
 from backend.utils import now_iso
-from backend.gamification import record_study_activity, is_currently_study_hours
+from backend.gamification import record_study_activity, is_currently_study_hours, complete_matching_quests
 from backend.llm.provider import call_llm
 
 router = APIRouter(prefix="/api/notebook", tags=["notebook"])
@@ -46,13 +47,15 @@ def parse_pointers(val: Any) -> List[str]:
 
 @router.get("")
 @router.get("/entries")
-def list_notebook_entries(request: Request, subjectId: Optional[str] = None, limit: Optional[int] = 50):
+def list_notebook_entries(request: Request, subjectId: Optional[str] = None, subjectName: Optional[str] = None, limit: Optional[int] = 50):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
 
     with SessionLocal() as db:
         query = db.query(NotebookEntry).filter_by(userId=target_id)
-        if subjectId:
+        if subjectName and subjectName.strip():
+            query = query.filter(func.lower(NotebookEntry.subjectName) == subjectName.strip().lower())
+        elif subjectId:
             num = int(subjectId) if subjectId.isdigit() else -1
             query = query.filter((NotebookEntry.subjectId == subjectId) | (NotebookEntry.subjectNumber == num))
         entries = query.order_by(NotebookEntry.createdAt.desc()).limit(limit or 50).all()
@@ -118,11 +121,22 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
     stars_awarded = 2 * multiplier
 
     with SessionLocal() as db:
+        resolved_subj_id = req.subjectId
+        resolved_subj_num = req.subjectNumber
+        if req.subjectName and req.subjectName.strip():
+            matched_subj = db.query(StudySubject).filter(
+                StudySubject.userId == target_id,
+                func.lower(StudySubject.name) == req.subjectName.strip().lower(),
+            ).first()
+            if matched_subj:
+                resolved_subj_id = resolved_subj_id or matched_subj.id
+                resolved_subj_num = matched_subj.subjectNumber
+
         entry = NotebookEntry(
             id=entry_id,
             userId=target_id,
-            subjectId=req.subjectId or f"subj-{req.subjectNumber}",
-            subjectNumber=req.subjectNumber,
+            subjectId=resolved_subj_id or f"subj-{resolved_subj_num}",
+            subjectNumber=resolved_subj_num,
             subjectName=req.subjectName.strip(),
             sessionTitle=req.sessionTitle.strip(),
             keyPointers=json.dumps(clean_pointers),
@@ -138,33 +152,32 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
         entry_dict = entry.to_dict()
         entry_dict['keyPointers'] = clean_pointers
 
-    # Record gamification activity for study hours and daily streaks
+    # Record gamification activity for study hours, per-subject XP, and daily streaks
     reward = record_study_activity(
         user_id=target_id,
         event_type="study_notebook_session",
         details=f"Studied {req.subjectName}: '{req.sessionTitle}' (+{len(clean_pointers)} revision pointers)",
-        minutes_spent=req.durationMinutes or 25
+        minutes_spent=req.durationMinutes or 25,
+        subject=req.subjectName.strip(),
     )
 
-    # Complete daily quest for explaining concepts / writing notes
+    # Complete daily quests for this subject and award their quest xpReward
+    quest_types = ["explain_concept"]
+    if (req.durationMinutes or 25) >= 15:
+        quest_types.append("focus_sprint")
     try:
-        from datetime import datetime
-        from backend.models_orm import LearningQuest
-        today_str = datetime.now().strftime("%Y-%m-%d")
+        from backend.learning_journey import ensure_subject_quests
         with SessionLocal() as db:
-            q = db.query(LearningQuest).filter_by(userId=target_id, questType="explain_concept", assignedDate=today_str).first()
-            if q and not q.isCompleted:
-                q.isCompleted = True
-                q.currentProgress = 1
-                q.completedAt = now_iso()
-            # A study session of 15+ minutes completes the "focus sprint" quest
-            if (req.durationMinutes or 25) >= 15:
-                sprint = db.query(LearningQuest).filter_by(userId=target_id, questType="focus_sprint", assignedDate=today_str).first()
-                if sprint and not sprint.isCompleted:
-                    sprint.isCompleted = True
-                    sprint.currentProgress = 1
-                    sprint.completedAt = now_iso()
+            ensure_subject_quests(db, target_id, req.subjectName.strip())
+            quest_res = complete_matching_quests(db, target_id, quest_types, subject=req.subjectName.strip())
             db.commit()
+        if quest_res["questXpEarned"] > 0:
+            reward["questXpEarned"] = quest_res["questXpEarned"]
+            reward["completedQuests"] = quest_res["completedQuests"]
+            reward["scoreEarned"] = reward.get("scoreEarned", 0) + quest_res["questXpEarned"]
+            reward["subjectXp"] = reward.get("subjectXp", 0) + quest_res["questXpEarned"]
+            reward["totalScore"] = reward.get("totalScore", 0) + quest_res["questXpEarned"]
+            reward["message"] += f" (+{quest_res['questXpEarned']} Quest XP!)"
     except Exception:
         pass
 

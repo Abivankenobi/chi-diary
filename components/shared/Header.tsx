@@ -15,6 +15,9 @@ interface GamificationProfile {
   levelTitle: string;
   studyHoursActive: boolean;
   studyHoursStatus: string;
+  studySchedule?: {
+    bonusStarMultiplier?: number;
+  };
 }
 
 export default function Header() {
@@ -45,7 +48,13 @@ export default function Header() {
 
     const handleReward = () => fetchProfile();
     window.addEventListener('study-reward-earned', handleReward);
-    return () => window.removeEventListener('study-reward-earned', handleReward);
+    window.addEventListener('learning-progress-updated', handleReward);
+    window.addEventListener('notebook-entry-created', handleReward);
+    return () => {
+      window.removeEventListener('study-reward-earned', handleReward);
+      window.removeEventListener('learning-progress-updated', handleReward);
+      window.removeEventListener('notebook-entry-created', handleReward);
+    };
   }, [pathname, fetchProfile]);
 
   const switchRole = async (targetRole: 'teen' | 'parent') => {
@@ -139,9 +148,9 @@ export default function Header() {
             <div className="hidden sm:flex items-center gap-2">
               <StatPill
                 type="study-hours"
-                value={gameProfile.studyHoursActive ? '2x Active' : 'Off-Hours'}
+                value={gameProfile.studyHoursActive ? `${gameProfile.studySchedule?.bonusStarMultiplier || 2}x Active` : 'Off-Hours'}
                 active={gameProfile.studyHoursActive}
-                title={gameProfile.studyHoursActive ? 'Mandated study hours active! 2x stars enabled.' : 'Off-hours mode.'}
+                title={gameProfile.studyHoursActive ? `Mandated study hours active! ${gameProfile.studySchedule?.bonusStarMultiplier || 2}x stars enabled.` : 'Off-hours mode.'}
               />
               <StatPill
                 type="stars"

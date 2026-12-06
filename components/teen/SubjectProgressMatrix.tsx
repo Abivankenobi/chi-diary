@@ -12,6 +12,12 @@ export interface SubjectProgressItem {
   activeChapterName: string;
   activeChapterOrder: number;
   averageAccuracy: number;
+  subjectXp?: number;
+  subjectLevel?: number;
+  subjectLevelTitle?: string;
+  subjectBaseXp?: number;
+  subjectTargetXp?: number;
+  subjectProgressPercent?: number;
 }
 
 interface SubjectProgressMatrixProps {
@@ -89,6 +95,26 @@ const COLOR_MAP: Record<string, {
     btnBorder: 'border-[#3730A3]',
     iconBg: 'bg-[#E0E7FF] text-[#3730A3]',
   },
+  rose: {
+    border: 'border-[#FECDD3]',
+    badgeBg: 'bg-[#FFE4E6]',
+    badgeText: 'text-[#9F1239]',
+    barBg: 'bg-[#F43F5E]',
+    btnBg: 'bg-[#E11D48]',
+    btnHover: 'hover:bg-[#BE123C]',
+    btnBorder: 'border-[#9F1239]',
+    iconBg: 'bg-[#FFE4E6] text-[#9F1239]',
+  },
+  cyan: {
+    border: 'border-[#A5F3FC]',
+    badgeBg: 'bg-[#CFFAFE]',
+    badgeText: 'text-[#155E75]',
+    barBg: 'bg-[#06B6D4]',
+    btnBg: 'bg-[#0891B2]',
+    btnHover: 'hover:bg-[#0E7490]',
+    btnBorder: 'border-[#155E75]',
+    iconBg: 'bg-[#CFFAFE] text-[#155E75]',
+  },
 };
 
 const SUBJECT_ICONS: Record<string, string> = {
@@ -148,7 +174,7 @@ export default function SubjectProgressMatrix({
           </p>
         </div>
         <span className="text-xs font-heading font-extrabold px-3 py-1 bg-stone-100 text-[#4B5563] rounded-full self-start sm:self-auto border border-stone-200">
-          6 Core Courses
+          {breakdown.length} {breakdown.length === 1 ? 'Course' : 'Courses'}
         </span>
       </div>
 
@@ -188,6 +214,12 @@ export default function SubjectProgressMatrix({
 
                 {/* Stats Row */}
                 <div className="space-y-1.5 text-xs text-[#4B5563] mb-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-[#4B5563]">Subject XP:</span>
+                    <span className="font-heading font-extrabold text-[#15803D] tabular-nums">
+                      {item.subjectXp ?? 0} XP &middot; Lv.{item.subjectLevel ?? 1}
+                    </span>
+                  </div>
                   <div className="flex items-center justify-between">
                     <span className="font-medium text-[#4B5563]">Mastered Chapters:</span>
                     <span className="font-heading font-extrabold text-[#1F2937] tabular-nums">

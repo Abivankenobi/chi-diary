@@ -48,7 +48,7 @@ export default function CheckStep({
 
   const [quiz, setQuiz] = useState<SourceQuizData | null>(null);
 
-  const loadQuiz = async () => {
+  const loadQuiz = async (forceGenerate = false) => {
     setLoading(true);
     setResult(null);
     setSelectedIdx(null);
@@ -58,16 +58,16 @@ export default function CheckStep({
     setRetryFeedback(null);
     try {
       let res: Response;
-      if (chapterName && conversationHistory && conversationHistory.length > 0) {
-        // Fresh question grounded in what the student and companion just discussed
+      if (forceGenerate || (chapterName && conversationHistory && conversationHistory.length > 0)) {
+        // Fresh question grounded in what the student and companion discussed (or textbook)
         res = await fetch('/api/learning-journey/source-quiz/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            topic: chapterName,
+            topic: chapterName || 'Core Fundamentals',
             subject,
             conversationId: conversationId || null,
-            conversationHistory,
+            conversationHistory: conversationHistory || [],
           }),
         });
       } else {
@@ -112,7 +112,18 @@ export default function CheckStep({
         if (data.result.isCorrect) {
           setResult(data.result);
           if (typeof window !== 'undefined') {
+            const totalCheckXp = (data.result.earnedXp || 40) + (data.result.questXpEarned || 0);
             window.dispatchEvent(new CustomEvent('learning-progress-updated', { detail: data.result }));
+            window.dispatchEvent(
+              new CustomEvent('study-reward-earned', {
+                detail: {
+                  message: `Knowledge Check Passed! +${totalCheckXp} ${subject} XP${data.result.starsEarned ? ` & +${data.result.starsEarned} Stars` : ''}`,
+                  starsEarned: data.result.starsEarned || 0,
+                  scoreEarned: totalCheckXp,
+                  currentStreak: data.result.currentStreak || 1,
+                },
+              })
+            );
           }
         } else {
           // Record wrong selection and prompt next hint / next attempt
@@ -147,7 +158,7 @@ export default function CheckStep({
         <div className="flex items-center justify-center gap-3">
           <button
             type="button"
-            onClick={loadQuiz}
+            onClick={() => loadQuiz()}
             className="px-4 py-2 rounded-xl text-xs font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -313,14 +324,19 @@ export default function CheckStep({
       {/* Verified Result / Feedback Sheet */}
       {result && result.isCorrect && (
         <div className="p-5 rounded-2xl border-2 space-y-3 bg-[#DCFCE7] border-[#86EFAC] text-[#166534] animate-in fade-in duration-200 shadow-xs">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-heading font-black uppercase tracking-wider flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
-              Verified Correctly (+{result.earnedXp || 40} XP)
+              Verified Correctly (+{result.earnedXp || 40} {subject} XP
+              {result.questXpEarned > 0 ? ` · +${result.questXpEarned} Quest XP` : ''})
             </span>
-            {result.chapterMastered && (
+            {result.chapterMastered ? (
               <span className="bg-[#15803D] text-white text-[11px] font-heading font-black px-2.5 py-0.5 rounded-full">
                 CHAPTER MASTERED! 🏆
+              </span>
+            ) : (
+              <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-heading font-black px-2.5 py-0.5 rounded-full tabular-nums">
+                Accuracy: {Math.round((result.newAccuracy || 0) * 100)}% (Need 80% to Unlock Next)
               </span>
             )}
           </div>
@@ -328,6 +344,12 @@ export default function CheckStep({
           <p className="text-xs leading-relaxed font-medium">
             {quiz.explanation || result.explanation || 'Consult the cited chapter reference to review the foundational concept.'}
           </p>
+
+          {!result.chapterMastered && (
+            <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium">
+              Because an earlier attempt missed, chapter accuracy is {Math.round((result.newAccuracy || 0) * 100)}% ({result.passedAttempts}/{result.totalAttempts} passed). Answer another quick verification check cleanly to hit &ge;80% mastery!
+            </p>
+          )}
         </div>
       )}
 
@@ -344,12 +366,14 @@ export default function CheckStep({
           ) : (
             <span className="flex items-center gap-1.5 font-heading font-bold text-[#15803D]">
               <CheckCircle2 className="w-4 h-4" />
-              Check verified! You may now proceed to Wrap-up.
+              {result.chapterMastered
+                ? 'Chapter mastered! Proceed to Session Wrap-up.'
+                : 'Check verified! Try another question to reach 80% or proceed to Wrap-up.'}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-3 self-end sm:self-auto">
+        <div className="flex flex-wrap items-center gap-3 self-end sm:self-auto">
           {!result?.isCorrect ? (
             <button
               type="button"
@@ -360,14 +384,26 @@ export default function CheckStep({
               <span>{submitting ? 'Verifying...' : attemptsCount > 0 ? 'Submit Next Attempt' : 'Submit Answer & Check'}</span>
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={handleProceed}
-              className="px-7 py-3 rounded-2xl text-xs sm:text-sm font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md transition-all flex items-center gap-2 cursor-pointer active:translate-y-0.5"
-            >
-              <span>Proceed to Session Wrap-up</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            <>
+              {!result.chapterMastered && (
+                <button
+                  type="button"
+                  onClick={() => loadQuiz(true)}
+                  className="px-4 py-3 rounded-2xl text-xs font-heading font-black text-[#1E40AF] bg-[#DBEAFE] hover:bg-[#BFDBFE] border-2 border-[#93C5FD] transition-all flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Next Check Question (+40 XP)</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleProceed}
+                className="px-7 py-3 rounded-2xl text-xs sm:text-sm font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md transition-all flex items-center gap-2 cursor-pointer active:translate-y-0.5"
+              >
+                <span>Proceed to Session Wrap-up</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </>
           )}
         </div>
       </div>

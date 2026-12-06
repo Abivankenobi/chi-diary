@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDb } from '@/lib/database/db';
+import { proxyToBackend } from '@/lib/backendProxy';
 
 export async function GET(req: NextRequest) {
+  const proxied = await proxyToBackend(req);
+  if (proxied) return proxied;
+
   const user = await getCurrentUser();
   const searchParams = req.nextUrl.searchParams;
   const subjectId = searchParams.get('subjectId');

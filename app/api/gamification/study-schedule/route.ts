@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDb } from '@/lib/database/db';
+import { proxyToBackend } from '@/lib/backendProxy';
 
 export async function GET(req: NextRequest) {
+  const proxied = await proxyToBackend(req);
+  if (proxied) return proxied;
+
   const user = await getCurrentUser();
   const searchParams = req.nextUrl.searchParams;
   const targetUserId = (user.role === 'parent' && searchParams.get('userId')) || (user.role === 'parent' ? 'teen-1' : user.id);
@@ -18,6 +22,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rawBody = await req.text();
+  const proxied = await proxyToBackend(req, rawBody);
+  if (proxied) return proxied;
+
   const user = await getCurrentUser();
   if (user.role !== 'parent') {
     return NextResponse.json({ error: 'Only parents can configure study hours' }, { status: 403 });
@@ -25,7 +33,7 @@ export async function POST(req: NextRequest) {
 
   const searchParams = req.nextUrl.searchParams;
   const targetUserId = searchParams.get('userId') || 'teen-1';
-  const body = await req.json();
+  const body = JSON.parse(rawBody || '{}');
 
   const db = getDb();
   const existing = db.prepare('SELECT * FROM study_schedules WHERE userId = ?').get(targetUserId) as any;

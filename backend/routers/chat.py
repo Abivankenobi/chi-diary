@@ -2,6 +2,7 @@ from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
 import uuid
+from sqlalchemy import func
 from backend.auth_util import get_current_user
 from backend.database import SessionLocal
 from backend.models_orm import Conversation, Message
@@ -15,23 +16,34 @@ class ChatMessageRequest(BaseModel):
     message: str
     conversationId: Optional[str] = None
     characterId: Optional[str] = 'moss'
+    subject: Optional[str] = None
     lessonContext: Optional[Dict[str, Any]] = None
 
 @router.get("")
-def get_chat_history(request: Request, conversationId: Optional[str] = None):
+def get_chat_history(request: Request, conversationId: Optional[str] = None, subject: Optional[str] = None):
     user = get_current_user(request)
     now = now_iso()
+    clean_subj = " ".join((subject or "").split()) or None
 
     with SessionLocal() as db:
         conv_id = conversationId
+        if conv_id and clean_subj:
+            conv_check = db.query(Conversation).filter_by(id=conv_id, userId=user['id']).first()
+            if not conv_check or (conv_check.subject or "").strip().lower() != clean_subj.lower():
+                conv_id = None
+
         if not conv_id:
-            conv = db.query(Conversation).filter_by(userId=user['id']).order_by(Conversation.updatedAt.desc()).first()
+            q = db.query(Conversation).filter_by(userId=user['id'])
+            if clean_subj:
+                q = q.filter(func.lower(Conversation.subject) == clean_subj.lower())
+            conv = q.order_by(Conversation.updatedAt.desc()).first()
             if not conv:
                 conv_id = f"conv-{uuid.uuid4()}"
                 conv = Conversation(
                     id=conv_id,
                     userId=user['id'],
                     characterId='moss',
+                    subject=clean_subj,
                     createdAt=now,
                     updatedAt=now
                 )
@@ -43,7 +55,7 @@ def get_chat_history(request: Request, conversationId: Optional[str] = None):
         msgs = db.query(Message).filter_by(conversationId=conv_id).order_by(Message.createdAt.asc()).all()
         messages = [m.to_dict() for m in msgs]
 
-    return {"conversationId": conv_id, "messages": messages}
+    return {"conversationId": conv_id, "subject": clean_subj, "messages": messages}
 
 @router.post("")
 def send_chat_message(req: ChatMessageRequest, request: Request):
@@ -52,13 +64,25 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
     now = now_iso()
+    raw_subj = req.subject or (req.lessonContext.get('subject') if isinstance(req.lessonContext, dict) else None)
+    clean_subj = " ".join((raw_subj or "").split()) or None
     conv_id = req.conversationId
 
     with SessionLocal() as db:
         if conv_id:
             conv = db.query(Conversation).filter_by(id=conv_id, userId=user['id']).first()
-            if not conv:
+            if not conv or (clean_subj and (conv.subject or "").strip().lower() != clean_subj.lower()):
                 conv_id = None
+
+        if not conv_id and clean_subj:
+            existing_subj_conv = (
+                db.query(Conversation)
+                .filter(Conversation.userId == user['id'], func.lower(Conversation.subject) == clean_subj.lower())
+                .order_by(Conversation.updatedAt.desc())
+                .first()
+            )
+            if existing_subj_conv:
+                conv_id = existing_subj_conv.id
 
         if not conv_id:
             conv_id = f"conv-{uuid.uuid4()}"
@@ -66,6 +90,7 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
                 id=conv_id,
                 userId=user['id'],
                 characterId=req.characterId or 'moss',
+                subject=clean_subj,
                 createdAt=now,
                 updatedAt=now
             )
@@ -120,11 +145,13 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
 
     reward = None
     if user.get('role') == 'teen':
+        chat_subject = req.lessonContext.get('subject') if isinstance(req.lessonContext, dict) else None
         reward = record_study_activity(
             user_id=user['id'],
             event_type="chat_reflection",
             details=f"Companion discussion with {req.characterId or 'moss'}",
-            minutes_spent=10
+            minutes_spent=10,
+            subject=chat_subject,
         )
 
     return {

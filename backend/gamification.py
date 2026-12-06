@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional, List, Tuple
 
+from sqlalchemy import func
 from backend.database import SessionLocal
 from backend.models_orm import User, StudySchedule, GamificationProfile, StudyEvent
 from backend.utils import now_iso
@@ -142,6 +143,230 @@ def update_study_schedule(user_id: str, updates: Dict[str, Any]) -> Dict[str, An
 
     return get_study_schedule(user_id)
 
+def get_subject_xp(subject_xp_map: Optional[Dict[str, Any]], subject_name: Optional[str]) -> int:
+    """Case-insensitive lookup of accumulated XP for a single subject."""
+    if not subject_name or not isinstance(subject_xp_map, dict):
+        return 0
+    target = subject_name.strip().lower()
+    for k, v in subject_xp_map.items():
+        if str(k).strip().lower() == target:
+            try:
+                return max(0, int(v or 0))
+            except Exception:
+                return 0
+    return 0
+
+
+def _resolve_subject_key(db, user_id: str, subject_name: str, xp_map: Dict[str, Any]) -> str:
+    """Return canonical subject casing across StudySubject, Chapter, or existing subjectXp keys."""
+    clean = " ".join((subject_name or "").split())
+    if not clean:
+        return "Mathematics"
+    target = clean.lower()
+    from backend.models_orm import StudySubject, Chapter
+    ss = db.query(StudySubject.name).filter(
+        StudySubject.userId == user_id,
+        func.lower(StudySubject.name) == target,
+    ).first()
+    if ss and ss[0]:
+        return ss[0]
+    ch = db.query(Chapter.subject).filter(
+        Chapter.userId == user_id,
+        func.lower(Chapter.subject) == target,
+    ).first()
+    if ch and ch[0]:
+        return ch[0]
+    for existing_k in xp_map.keys():
+        if str(existing_k).strip().lower() == target:
+            return str(existing_k)
+    return clean
+
+
+def apply_reward_to_profile(
+    db,
+    user_id: str,
+    event_type: str,
+    details: str,
+    xp_delta: int = 0,
+    stars_delta: int = 0,
+    subject: Optional[str] = None,
+    update_streak: bool = True,
+    during_study_hours: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Single source of truth for crediting XP (per-subject + total), stars, streaks, and StudyEvent."""
+    now = now_iso()
+    today_date = datetime.now().strftime('%Y-%m-%d')
+    if during_study_hours is None:
+        is_active, _, _ = is_currently_study_hours(user_id)
+    else:
+        is_active = during_study_hours
+
+    ensure_user_exists(db, user_id)
+    prof = db.get(GamificationProfile, user_id)
+    if not prof:
+        prof = GamificationProfile(
+            userId=user_id,
+            score=140,
+            stars=8,
+            currentStreak=3,
+            longestStreak=4,
+            lastStudyDate=None,
+            level=2,
+            levelTitle='Focus Explorer 🌿',
+            subjectXp={},
+            updatedAt=now,
+        )
+        db.add(prof)
+        db.flush()
+
+    prev_global_lvl = prof.level or 1
+    current_streak = prof.currentStreak or 0
+    longest_streak = prof.longestStreak or 0
+    streak_incremented = False
+
+    if update_streak:
+        grace_days = 1
+        if isinstance(prof.adaptivePacing, dict):
+            try:
+                grace_days = max(0, int(prof.adaptivePacing.get('streakGraceDays', 1)))
+            except Exception:
+                grace_days = 1
+
+        last_date = prof.lastStudyDate
+        if not last_date:
+            current_streak = 1
+            streak_incremented = True
+        elif last_date != today_date:
+            try:
+                last_dt = datetime.strptime(last_date[:10], '%Y-%m-%d')
+                current_dt = datetime.strptime(today_date, '%Y-%m-%d')
+                diff_days = (current_dt - last_dt).days
+                if 1 <= diff_days <= 1 + grace_days:
+                    current_streak += 1
+                    streak_incremented = True
+                elif diff_days > 1 + grace_days:
+                    current_streak = 1
+                    streak_incremented = True
+            except Exception:
+                current_streak = 1
+                streak_incremented = True
+        longest_streak = max(longest_streak, current_streak)
+        prof.lastStudyDate = today_date
+
+    new_score = max(0, (prof.score or 0) + xp_delta)
+    new_stars = max(0, (prof.stars or 0) + stars_delta)
+    lvl, title, _, _ = calculate_level(new_score)
+
+    subject_key: Optional[str] = None
+    subject_xp_val = 0
+    subj_lvl = 1
+    subj_title = 'Sprout Scholar 🌱'
+    subj_leveled_up = False
+
+    xp_map = dict(prof.subjectXp or {})
+    if subject and subject.strip() and subject.strip().lower() not in ("all", "general"):
+        subject_key = _resolve_subject_key(db, user_id, subject, xp_map)
+        prev_subj_xp = get_subject_xp(xp_map, subject_key)
+        prev_subj_lvl, _, _, _ = calculate_level(prev_subj_xp)
+        subject_xp_val = max(0, prev_subj_xp + xp_delta)
+        # Replace any differently-cased key cleanly
+        for k in [k for k in xp_map if str(k).strip().lower() == subject_key.lower() and k != subject_key]:
+            xp_map.pop(k, None)
+        xp_map[subject_key] = subject_xp_val
+        prof.subjectXp = xp_map
+        subj_lvl, subj_title, _, _ = calculate_level(subject_xp_val)
+        subj_leveled_up = subj_lvl > prev_subj_lvl
+
+    prof.score = new_score
+    prof.stars = new_stars
+    prof.currentStreak = current_streak
+    prof.longestStreak = longest_streak
+    prof.level = lvl
+    prof.levelTitle = title
+    prof.updatedAt = now
+
+    if xp_delta != 0 or stars_delta != 0 or streak_incremented:
+        db.add(StudyEvent(
+            id=f"evt-{uuid.uuid4()}",
+            userId=user_id,
+            eventType=event_type,
+            subject=subject_key,
+            duringStudyHours=1 if is_active else 0,
+            starsEarned=stars_delta,
+            scoreEarned=xp_delta,
+            streakIncremented=1 if streak_incremented else 0,
+            details=details,
+            createdAt=now,
+        ))
+
+    return {
+        "starsEarned": stars_delta,
+        "scoreEarned": xp_delta,
+        "subject": subject_key,
+        "subjectXp": subject_xp_val,
+        "subjectLevel": subj_lvl,
+        "subjectLevelTitle": subj_title,
+        "subjectLeveledUp": subj_leveled_up,
+        "currentStreak": current_streak,
+        "longestStreak": longest_streak,
+        "streakIncremented": streak_incremented,
+        "level": lvl,
+        "levelTitle": title,
+        "leveledUp": subj_leveled_up if subject_key else (lvl > prev_global_lvl),
+        "totalScore": new_score,
+        "totalStars": new_stars,
+    }
+
+
+def complete_matching_quests(
+    db,
+    user_id: str,
+    quest_types: List[str],
+    subject: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Complete eligible daily quests for today and actually award their xpReward."""
+    from backend.models_orm import LearningQuest
+
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    now = now_iso()
+    quests = db.query(LearningQuest).filter(
+        LearningQuest.userId == user_id,
+        LearningQuest.assignedDate == today_str,
+        LearningQuest.questType.in_(quest_types),
+        LearningQuest.isCompleted == False,  # noqa: E712
+    ).all()
+
+    completed: List[Dict[str, Any]] = []
+    quest_xp_earned = 0
+
+    for q in quests:
+        q_subj = (q.subject or "").strip()
+        # Strict subject isolation: only complete a subject-specific quest when studying that exact subject.
+        if q_subj and q_subj.lower() not in ("all", "none", "general"):
+            if not subject or q_subj.lower() != subject.strip().lower():
+                continue
+        q.currentProgress = q.targetCount or 1
+        q.isCompleted = True
+        q.completedAt = now
+        xp_amt = max(0, int(q.xpReward or 0))
+        credit_subj = subject if (subject and subject.strip()) else (q_subj if q_subj not in ("All", "") else None)
+        if xp_amt > 0:
+            apply_reward_to_profile(
+                db,
+                user_id=user_id,
+                event_type="quest_completed",
+                details=f"Completed quest: {q.title}",
+                xp_delta=xp_amt,
+                stars_delta=0,
+                subject=credit_subj,
+                update_streak=False,
+            )
+            quest_xp_earned += xp_amt
+        completed.append({"id": q.id, "questType": q.questType, "title": q.title, "xpReward": xp_amt})
+
+    return {"completedQuests": completed, "questXpEarned": quest_xp_earned}
+
+
 def get_gamification_profile(user_id: str) -> Dict[str, Any]:
     now = now_iso()
 
@@ -159,6 +384,7 @@ def get_gamification_profile(user_id: str) -> Dict[str, Any]:
                 lastStudyDate=today_date,
                 level=2,
                 levelTitle='Focus Explorer 🌿',
+                subjectXp={},
                 updatedAt=now
             )
             db.add(prof)
@@ -184,8 +410,8 @@ def get_gamification_profile(user_id: str) -> Dict[str, Any]:
         recent = db.query(StudyEvent).filter_by(userId=user_id).order_by(StudyEvent.createdAt.desc()).limit(10).all()
         profile['recentEvents'] = [e.to_dict() for e in recent]
 
-        # Subject-by-Subject Mastery Breakdown
-        from backend.models_orm import Chapter
+        # Subject-by-Subject Mastery & Per-Subject XP Breakdown
+        from backend.models_orm import Chapter, StudySubject
         from backend.learning_journey import DEFAULT_SUBJECT_CHAPTERS, init_learning_journey_for_user
 
         init_learning_journey_for_user(user_id)
@@ -199,11 +425,32 @@ def get_gamification_profile(user_id: str) -> Dict[str, Any]:
             "Computer Science": "indigo",
         }
 
+        configured_subjects = (
+            db.query(StudySubject)
+            .filter_by(userId=user_id)
+            .order_by(StudySubject.subjectNumber.asc())
+            .all()
+        )
+        subject_entries: List[Tuple[str, str]] = (
+            [(s.name, s.color or SUBJECT_COLORS.get(s.name, "emerald")) for s in configured_subjects if s.name]
+            if configured_subjects
+            else [(name, SUBJECT_COLORS.get(name, "emerald")) for name in DEFAULT_SUBJECT_CHAPTERS.keys()]
+        )
+
+        # Include any extra subjects that already have Chapter rows
+        seen_lower = {name.strip().lower() for name, _ in subject_entries}
+        extra_subjects = db.query(Chapter.subject).filter_by(userId=user_id).distinct().all()
+        for (extra_name,) in extra_subjects:
+            if extra_name and extra_name.strip().lower() not in seen_lower:
+                subject_entries.append((extra_name, SUBJECT_COLORS.get(extra_name, "emerald")))
+                seen_lower.add(extra_name.strip().lower())
+
+        xp_map = profile.get('subjectXp') or {}
         subject_breakdown = []
-        for subj_name in DEFAULT_SUBJECT_CHAPTERS.keys():
+        for subj_name, subj_color in subject_entries:
             chaps = (
                 db.query(Chapter)
-                .filter_by(userId=user_id, subject=subj_name)
+                .filter(Chapter.userId == user_id, func.lower(Chapter.subject) == subj_name.strip().lower())
                 .order_by(Chapter.chapterOrder.asc())
                 .all()
             )
@@ -216,15 +463,25 @@ def get_gamification_profile(user_id: str) -> Dict[str, Any]:
             accuracies = [c.demonstratedAccuracy for c in chaps if c.isUnlocked or c.isMastered]
             avg_acc = round(sum(accuracies) / max(1, len(accuracies)) * 100) if accuracies else 0
 
+            subj_xp = get_subject_xp(xp_map, subj_name)
+            s_lvl, s_title, s_base, s_target = calculate_level(subj_xp)
+            s_progress = min(100, max(0, int(((subj_xp - s_base) / max(1, s_target - s_base)) * 100)))
+
             subject_breakdown.append({
                 "subject": subj_name,
-                "color": SUBJECT_COLORS.get(subj_name, "emerald"),
+                "color": subj_color,
                 "totalChapters": total,
                 "masteredChapters": mastered_count,
                 "progressPercent": min(100, round((mastered_count / total) * 100)),
                 "activeChapterName": active_c.chapterName if active_c else "Chapter 1",
                 "activeChapterOrder": active_c.chapterOrder if active_c else 1,
                 "averageAccuracy": avg_acc,
+                "subjectXp": subj_xp,
+                "subjectLevel": s_lvl,
+                "subjectLevelTitle": s_title,
+                "subjectBaseXp": s_base,
+                "subjectTargetXp": s_target,
+                "subjectProgressPercent": s_progress,
             })
 
         profile['subjectBreakdown'] = subject_breakdown
@@ -235,11 +492,10 @@ def record_study_activity(
     user_id: str,
     event_type: str,
     details: str,
-    minutes_spent: int = 15
+    minutes_spent: int = 15,
+    subject: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Awards stars, score, and maintains daily streak based on whether activity occurred during study hours."""
-    now = now_iso()
-    today_date = datetime.now().strftime('%Y-%m-%d')
+    """Awards stars, per-subject XP, and maintains daily streak based on study hours."""
     is_active, reason, schedule = is_currently_study_hours(user_id)
 
     multiplier = schedule.get('bonusStarMultiplier', 2) if is_active else 1
@@ -248,92 +504,42 @@ def record_study_activity(
     score_earned = (50 if is_active else 20) + (10 if event_type == 'study_focus_block' else 0)
 
     with SessionLocal() as db:
-        ensure_user_exists(db, user_id)
-        prof = db.get(GamificationProfile, user_id)
-        if not prof:
-            prof = GamificationProfile(
-                userId=user_id,
-                score=100,
-                stars=5,
-                currentStreak=1,
-                longestStreak=1,
-                lastStudyDate=None,
-                level=1,
-                levelTitle='Focus Explorer',
-                updatedAt=now
-            )
-            db.add(prof)
-            db.flush()
-
-        last_date = prof.lastStudyDate
-        current_streak = prof.currentStreak
-        longest_streak = prof.longestStreak
-        streak_incremented = False
-
-        if not last_date:
-            current_streak = 1
-            streak_incremented = True
-        elif last_date != today_date:
-            try:
-                last_dt = datetime.strptime(last_date, '%Y-%m-%d')
-                current_dt = datetime.strptime(today_date, '%Y-%m-%d')
-                diff_days = (current_dt - last_dt).days
-                if diff_days == 1:
-                    current_streak += 1
-                    streak_incremented = True
-                elif diff_days > 1:
-                    current_streak = 1
-                    streak_incremented = True
-            except Exception:
-                current_streak = 1
-                streak_incremented = True
-
-        longest_streak = max(longest_streak, current_streak)
-
-        new_score = prof.score + score_earned
-        new_stars = prof.stars + stars_earned
-        lvl, title, _, _ = calculate_level(new_score)
-
-        prof.score = new_score
-        prof.stars = new_stars
-        prof.currentStreak = current_streak
-        prof.longestStreak = longest_streak
-        prof.lastStudyDate = today_date
-        prof.level = lvl
-        prof.levelTitle = title
-        prof.updatedAt = now
-
-        # Record event
-        event = StudyEvent(
-            id=f"evt-{uuid.uuid4()}",
-            userId=user_id,
-            eventType=event_type,
-            duringStudyHours=1 if is_active else 0,
-            starsEarned=stars_earned,
-            scoreEarned=score_earned,
-            streakIncremented=1 if streak_incremented else 0,
+        reward = apply_reward_to_profile(
+            db,
+            user_id=user_id,
+            event_type=event_type,
             details=details,
-            createdAt=now
+            xp_delta=score_earned,
+            stars_delta=stars_earned,
+            subject=subject,
+            update_streak=True,
+            during_study_hours=is_active,
         )
-        db.add(event)
         db.commit()
 
     bonus_str = f" ({multiplier}x Study Hours Bonus!)" if (is_active and multiplier > 1) else "!"
-    streak_str = f" Study Streak: {current_streak} days 🔥" if streak_incremented else ""
-    message = f"You earned {stars_earned} Stars{bonus_str} and +{score_earned} XP!{streak_str}"
+    streak_str = f" Study Streak: {reward['currentStreak']} days 🔥" if reward['streakIncremented'] else ""
+    subj_str = f" in {reward['subject']}" if reward.get('subject') else ""
+    message = f"You earned {stars_earned} Stars{bonus_str} and +{score_earned} XP{subj_str}!{streak_str}"
 
     return {
         "success": True,
         "message": message,
         "starsEarned": stars_earned,
         "scoreEarned": score_earned,
+        "subject": reward.get("subject"),
+        "subjectXp": reward.get("subjectXp", 0),
+        "subjectLevel": reward.get("subjectLevel", 1),
+        "subjectLevelTitle": reward.get("subjectLevelTitle", "Sprout Scholar 🌱"),
         "bonusMultiplier": multiplier if is_active else 1,
         "duringStudyHours": is_active,
         "studyHoursStatus": reason,
-        "currentStreak": current_streak,
-        "streakIncremented": streak_incremented,
-        "level": lvl,
-        "levelTitle": title,
-        "totalScore": new_score,
-        "totalStars": new_stars
+        "currentStreak": reward["currentStreak"],
+        "longestStreak": reward["longestStreak"],
+        "streakIncremented": reward["streakIncremented"],
+        "level": reward["level"],
+        "levelTitle": reward["levelTitle"],
+        "leveledUp": reward["leveledUp"],
+        "totalScore": reward["totalScore"],
+        "totalStars": reward["totalStars"],
     }

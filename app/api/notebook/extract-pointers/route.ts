@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callLLM } from '@/lib/llm/provider';
+import { proxyToBackend } from '@/lib/backendProxy';
 
 export async function POST(req: NextRequest) {
+  const rawBody = await req.text();
+  const proxied = await proxyToBackend(req, rawBody);
+  if (proxied) return proxied;
+
   try {
-    const { notes, subjectName, chapterName, conversationHistory } = await req.json();
+    const { notes, subjectName, chapterName, conversationHistory } = JSON.parse(rawBody || '{}');
 
     let formattedChat = '';
     if (Array.isArray(conversationHistory) && conversationHistory.length > 0) {

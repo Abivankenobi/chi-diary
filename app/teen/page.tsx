@@ -17,12 +17,18 @@ import { BookOpen, Target, MessageSquare, Trophy, FileText, CheckCircle2 } from 
 function TeenPortalInner() {
   const [currentView, setCurrentView] = useState<TeenView>('learn');
   const [selectedSubject, setSelectedSubject] = useState<string>('Mathematics');
-  const [activeChapter, setActiveChapter] = useState<{ chapterName: string; chapterOrder: number } | null>(null);
+  const [activeChapter, setActiveChapter] = useState<{ subject: string; chapterName: string; chapterOrder: number } | null>(null);
+  const [subjectChapters, setSubjectChapters] = useState<Record<string, { chapterName: string; chapterOrder: number }>>({});
   const [isQuickPractice, setIsQuickPractice] = useState(false);
   const [progressTab, setProgressTab] = useState<'matrix' | 'notes'>('matrix');
   const [notebookContextForChat, setNotebookContextForChat] = useState<string | undefined>(undefined);
 
-  const { characterId, setCharacterId } = useCompanionChat();
+  const { characterId, setCharacterId, setActiveSubject } = useCompanionChat();
+
+  // Keep Companion Chat isolated to the active subject
+  useEffect(() => {
+    setActiveSubject(selectedSubject);
+  }, [selectedSubject, setActiveSubject]);
 
   useEffect(() => {
     // Read view from URL search param or hash with backward-compatibility
@@ -67,7 +73,8 @@ function TeenPortalInner() {
 
   const handleStartSession = (subject: string, chapter: { chapterName: string; chapterOrder: number }) => {
     setSelectedSubject(subject);
-    setActiveChapter(chapter);
+    setActiveChapter({ subject, ...chapter });
+    setSubjectChapters((prev) => ({ ...prev, [subject]: chapter }));
     setIsQuickPractice(false);
     handleViewChange('study');
   };
@@ -102,27 +109,38 @@ function TeenPortalInner() {
           {/* VIEW 1: LEARN (Curriculum Tree & Quests) */}
           <div className={currentView === 'learn' ? 'block space-y-6' : 'hidden'}>
             <ProbabilisticPromptBanner />
-            <StudyGamificationHUD activeView="learn" />
+            <StudyGamificationHUD activeView="learn" selectedSubject={selectedSubject} />
             <LearningJourneyCard
               selectedSubject={selectedSubject}
               onSelectSubject={setSelectedSubject}
               onStartSession={handleStartSession}
+              onActiveChapterResolved={(subj, chap) =>
+                setSubjectChapters((prev) => ({ ...prev, [subj]: chap }))
+              }
             />
           </div>
 
           {/* VIEW 2: STUDY (Guided 4-Step Session Workspace) */}
           <div className={currentView === 'study' ? 'block' : 'hidden'}>
-            <StudySessionWorkspace
-              initialSubject={selectedSubject}
-              initialChapterName={activeChapter?.chapterName || 'Quadratic Equations'}
-              initialChapterOrder={activeChapter?.chapterOrder || 3}
-              isQuickPractice={isQuickPractice}
-              onNavigateToLearn={() => handleViewChange('learn')}
-              onNavigateToNotes={() => {
-                setProgressTab('notes');
-                handleViewChange('progress');
-              }}
-            />
+            {(() => {
+              const resolvedChap =
+                activeChapter && activeChapter.subject === selectedSubject
+                  ? activeChapter
+                  : subjectChapters[selectedSubject] || null;
+              return (
+                <StudySessionWorkspace
+                  initialSubject={selectedSubject}
+                  initialChapterName={resolvedChap?.chapterName || `${selectedSubject} Core Concepts`}
+                  initialChapterOrder={resolvedChap?.chapterOrder || 1}
+                  isQuickPractice={isQuickPractice}
+                  onNavigateToLearn={() => handleViewChange('learn')}
+                  onNavigateToNotes={() => {
+                    setProgressTab('notes');
+                    handleViewChange('progress');
+                  }}
+                />
+              );
+            })()}
           </div>
 
           {/* VIEW 3: CHAT (Standalone Companion Mentor Space) */}
@@ -173,6 +191,7 @@ function TeenPortalInner() {
               <div className="space-y-6">
                 <StudyGamificationHUD
                   activeView="progress"
+                  selectedSubject={selectedSubject}
                   onNavigateToSubjectPractice={(subj) => {
                     setSelectedSubject(subj);
                     setIsQuickPractice(false);
@@ -181,7 +200,11 @@ function TeenPortalInner() {
                 />
               </div>
             ) : (
-              <MyNotesArchive key={`${currentView}-${progressTab}`} onDiscussWithCompanion={handleDiscussNotebookEntry} />
+              <MyNotesArchive
+                key={`${currentView}-${progressTab}-${selectedSubject}`}
+                selectedSubject={selectedSubject}
+                onDiscussWithCompanion={handleDiscussNotebookEntry}
+              />
             )}
           </div>
         </main>

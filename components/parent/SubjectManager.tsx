@@ -106,6 +106,9 @@ export default function SubjectManager() {
       if (data.success) {
         setSubjects(data.subjects);
         loadTextbooks();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('subjects-updated', { detail: data.subjects }));
+        }
         setSaveMsg('All 6 study subjects saved successfully!');
         setTimeout(() => setSaveMsg(null), 3500);
       }

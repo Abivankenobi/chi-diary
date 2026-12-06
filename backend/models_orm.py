@@ -211,6 +211,7 @@ class Conversation(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     userId: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     characterId: Mapped[str] = mapped_column(String(32), nullable=False)
+    subject: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     createdAt: Mapped[str] = mapped_column(String(64), nullable=False)
     updatedAt: Mapped[str] = mapped_column(String(64), default="")
 
@@ -223,6 +224,7 @@ class Conversation(Base):
             "id": self.id,
             "userId": self.userId,
             "characterId": self.characterId,
+            "subject": self.subject,
             "createdAt": self.createdAt,
             "updatedAt": self.updatedAt,
         }
@@ -459,6 +461,7 @@ class GamificationProfile(Base):
     learningSpeed: Mapped[str] = mapped_column(String(32), nullable=False, default="moderate")
     adaptivePacing: Mapped[Optional[Any]] = mapped_column(FlexibleJSON, nullable=True)
     weeklyConsistency: Mapped[Optional[Any]] = mapped_column(FlexibleJSON, nullable=True)
+    subjectXp: Mapped[Optional[Any]] = mapped_column(FlexibleJSON, nullable=True)
     updatedAt: Mapped[str] = mapped_column(String(64), nullable=False)
 
     user: Mapped[User] = relationship("User", back_populates="gamification_profile")
@@ -485,6 +488,7 @@ class GamificationProfile(Base):
                 "mon": False, "tue": False, "wed": False, "thu": False, "fri": False, "sat": False, "sun": False,
                 "studyDaysThisWeek": 0, "restDaysAllowed": True
             },
+            "subjectXp": dict(self.subjectXp or {}),
             "updatedAt": self.updatedAt,
         }
 
@@ -494,6 +498,7 @@ class StudyEvent(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     userId: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     eventType: Mapped[str] = mapped_column(String(64), nullable=False)
+    subject: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     duringStudyHours: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     starsEarned: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     scoreEarned: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -508,6 +513,7 @@ class StudyEvent(Base):
             "id": self.id,
             "userId": self.userId,
             "eventType": self.eventType,
+            "subject": self.subject,
             "duringStudyHours": self.duringStudyHours,
             "starsEarned": self.starsEarned,
             "scoreEarned": self.scoreEarned,

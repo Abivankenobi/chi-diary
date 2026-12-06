@@ -2,29 +2,41 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDb } from '@/lib/database/db';
 import { processTeenMessageWithEnforcement } from '@/lib/policy/enforcement';
+import { proxyToBackend } from '@/lib/backendProxy';
 import crypto from 'crypto';
 
 export async function GET(req: NextRequest) {
+  const proxied = await proxyToBackend(req);
+  if (proxied) return proxied;
+
   const user = await getCurrentUser();
   const searchParams = req.nextUrl.searchParams;
   let conversationId = searchParams.get('conversationId');
+  const subject = (searchParams.get('subject') || '').trim() || null;
 
   const db = getDb();
 
-  // If no conversationId provided, find the most recent conversation or create one
+  if (conversationId && subject) {
+    const check = db.prepare('SELECT subject FROM conversations WHERE id = ? AND userId = ?').get(conversationId, user.id) as any;
+    if (!check || (check.subject || '').trim().toLowerCase() !== subject.toLowerCase()) {
+      conversationId = null;
+    }
+  }
+
+  // If no conversationId provided, find the most recent conversation for this subject (or user) or create one
   if (!conversationId) {
-    let conv = db.prepare(`
-      SELECT * FROM conversations WHERE userId = ? ORDER BY updatedAt DESC LIMIT 1
-    `).get(user.id) as any;
+    let conv = (subject
+      ? db.prepare(`SELECT * FROM conversations WHERE userId = ? AND LOWER(COALESCE(subject, '')) = LOWER(?) ORDER BY updatedAt DESC LIMIT 1`).get(user.id, subject)
+      : db.prepare(`SELECT * FROM conversations WHERE userId = ? ORDER BY updatedAt DESC LIMIT 1`).get(user.id)) as any;
 
     if (!conv) {
       const now = new Date().toISOString();
       const newId = 'conv-' + crypto.randomUUID();
       db.prepare(`
-        INSERT INTO conversations (id, userId, characterId, createdAt, updatedAt)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(newId, user.id, 'moss', now, now);
-      conv = { id: newId, userId: user.id, characterId: 'moss', createdAt: now, updatedAt: now };
+        INSERT INTO conversations (id, userId, characterId, subject, createdAt, updatedAt)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(newId, user.id, 'moss', subject, now, now);
+      conv = { id: newId, userId: user.id, characterId: 'moss', subject, createdAt: now, updatedAt: now };
     }
     conversationId = conv.id;
   }
@@ -46,9 +58,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rawBody = await req.text();
+  const proxied = await proxyToBackend(req, rawBody);
+  if (proxied) return proxied;
+
   const user = await getCurrentUser();
   try {
-    const { message, conversationId, characterId, lessonContext } = await req.json();
+    const { message, conversationId, characterId, subject, lessonContext } = JSON.parse(rawBody || '{}');
 
     if (!message || message.trim().length === 0) {
       return NextResponse.json({ error: 'Message cannot be empty' }, { status: 400 });
@@ -56,22 +72,30 @@ export async function POST(req: NextRequest) {
 
     const db = getDb();
     let currentConvId = conversationId;
+    const cleanSubj = String(subject || lessonContext?.subject || '').trim() || null;
     const now = new Date().toISOString();
 
-    // Verify or create conversation
+    // Verify or create conversation scoped to subject
     if (currentConvId) {
-      const existing = db.prepare('SELECT * FROM conversations WHERE id = ? AND userId = ?').get(currentConvId, user.id);
-      if (!existing) {
+      const existing = db.prepare('SELECT * FROM conversations WHERE id = ? AND userId = ?').get(currentConvId, user.id) as any;
+      if (!existing || (cleanSubj && (existing.subject || '').trim().toLowerCase() !== cleanSubj.toLowerCase())) {
         currentConvId = null;
       }
+    }
+
+    if (!currentConvId && cleanSubj) {
+      const existingSubj = db.prepare(`
+        SELECT * FROM conversations WHERE userId = ? AND LOWER(COALESCE(subject, '')) = LOWER(?) ORDER BY updatedAt DESC LIMIT 1
+      `).get(user.id, cleanSubj) as any;
+      if (existingSubj) currentConvId = existingSubj.id;
     }
 
     if (!currentConvId) {
       currentConvId = 'conv-' + crypto.randomUUID();
       db.prepare(`
-        INSERT INTO conversations (id, userId, characterId, createdAt, updatedAt)
-        VALUES (?, ?, ?, ?, ?)
-      `).run(currentConvId, user.id, characterId || 'moss', now, now);
+        INSERT INTO conversations (id, userId, characterId, subject, createdAt, updatedAt)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(currentConvId, user.id, characterId || 'moss', cleanSubj, now, now);
     }
 
     // 1. Save user message to database

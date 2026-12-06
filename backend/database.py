@@ -56,6 +56,20 @@ def _migrate_schema(eng):
                         conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN adaptivePacing TEXT"))
                     if "weeklyConsistency" not in col_names:
                         conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN weeklyConsistency TEXT"))
+                    if "subjectXp" not in col_names:
+                        conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN subjectXp TEXT"))
+                    conn.commit()
+
+                se_result = conn.execute(text("PRAGMA table_info(study_events)")).fetchall()
+                se_cols = {row[1] for row in se_result}
+                if se_cols and "subject" not in se_cols:
+                    conn.execute(text("ALTER TABLE study_events ADD COLUMN subject TEXT"))
+                    conn.commit()
+
+                conv_result = conn.execute(text("PRAGMA table_info(conversations)")).fetchall()
+                conv_cols = {row[1] for row in conv_result}
+                if conv_cols and "subject" not in conv_cols:
+                    conn.execute(text("ALTER TABLE conversations ADD COLUMN subject TEXT"))
                     conn.commit()
                 
                 sq_result = conn.execute(text("PRAGMA table_info(source_quizzes)")).fetchall()
@@ -68,6 +82,9 @@ def _migrate_schema(eng):
                 conn.execute(text('ALTER TABLE gamification_profiles ADD COLUMN IF NOT EXISTS "learningSpeed" VARCHAR(32) NOT NULL DEFAULT \'moderate\''))
                 conn.execute(text('ALTER TABLE gamification_profiles ADD COLUMN IF NOT EXISTS "adaptivePacing" JSONB'))
                 conn.execute(text('ALTER TABLE gamification_profiles ADD COLUMN IF NOT EXISTS "weeklyConsistency" JSONB'))
+                conn.execute(text('ALTER TABLE gamification_profiles ADD COLUMN IF NOT EXISTS "subjectXp" JSONB'))
+                conn.execute(text('ALTER TABLE study_events ADD COLUMN IF NOT EXISTS subject VARCHAR(120)'))
+                conn.execute(text('ALTER TABLE conversations ADD COLUMN IF NOT EXISTS subject VARCHAR(120)'))
                 conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS hints JSONB'))
                 conn.commit()
         except Exception as e:
@@ -108,8 +125,20 @@ def get_database_url() -> str:
             except Exception:
                 pass
 
-        if not is_direct_open and (parsed.scheme.startswith("postgres") or parsed.scheme.startswith("postgresql")):
-            # Graceful fallback to SQLite when PostgreSQL is offline
+        is_pg = parsed.scheme.startswith("postgres") or parsed.scheme.startswith("postgresql")
+        if is_direct_open and is_pg:
+            # Verify credentials actually work before committing to PostgreSQL
+            try:
+                probe_url = raw_url.replace("postgresql+psycopg2://", "postgresql://", 1)
+                import psycopg2
+                with psycopg2.connect(probe_url, connect_timeout=1) as _conn:
+                    pass
+            except Exception as pg_err:
+                print(f"⚠️  [Database] PostgreSQL at {host}:{port} unavailable ({pg_err}).")
+                is_direct_open = False
+
+        if not is_direct_open and is_pg:
+            # Graceful fallback to SQLite when PostgreSQL is offline or unauthenticated
             project_root = Path(__file__).resolve().parent.parent
             data_dir = project_root / "data"
             data_dir.mkdir(exist_ok=True)

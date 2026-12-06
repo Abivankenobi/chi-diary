@@ -111,7 +111,7 @@ export default function StudySessionWorkspace({
     return messages.slice(startIdx).map((m) => ({ role: m.role, content: m.content }));
   }, [messages, chapterName]);
 
-  // Notebook State
+  // Notebook State (isolated per subject::chapter draft)
   const [sessionTitle, setSessionTitle] = useState(`${initialChapterName} Notes`);
   const [studentNotes, setStudentNotes] = useState('');
   const [keyPointers, setKeyPointers] = useState<string[]>([]);
@@ -125,16 +125,54 @@ export default function StudySessionWorkspace({
   const [quizResult, setQuizResult] = useState<any>(null);
   const [summaryData, setSummaryData] = useState<any>(null);
 
-  // Sync props when user switches chapters from learning tree
+  const draftsRef = useRef<
+    Record<
+      string,
+      {
+        sessionTitle: string;
+        studentNotes: string;
+        keyPointers: string[];
+        newPointerInput: string;
+        savedNotesReward: any;
+      }
+    >
+  >({});
+  const currentSessionKeyRef = useRef<string>(`${initialSubject}::${initialChapterName}`);
+
+  // Switch/isolate studio state cleanly whenever subject or chapter changes
   useEffect(() => {
-    if (initialSubject && initialSubject !== subject) {
-      setSubject(initialSubject);
+    const nextSubject = initialSubject || 'Mathematics';
+    const nextChapter = initialChapterName || `${nextSubject} Core Concepts`;
+    const nextKey = `${nextSubject}::${nextChapter}`;
+    const prevKey = currentSessionKeyRef.current;
+
+    if (prevKey !== nextKey) {
+      // Persist outgoing draft in memory for that subject/chapter only
+      draftsRef.current[prevKey] = {
+        sessionTitle,
+        studentNotes,
+        keyPointers,
+        newPointerInput,
+        savedNotesReward,
+      };
+      currentSessionKeyRef.current = nextKey;
+
+      const restored = draftsRef.current[nextKey];
+      setSessionTitle(restored?.sessionTitle ?? `${nextChapter} Notes`);
+      setStudentNotes(restored?.studentNotes ?? '');
+      setKeyPointers(restored?.keyPointers ?? []);
+      setNewPointerInput(restored?.newPointerInput ?? '');
+      setSavedNotesReward(restored?.savedNotesReward ?? null);
+      setNotesSaveStatus(null);
+      setQuizResult(null);
+      setSummaryData(null);
+      setPhase('lesson');
+      sessionStartTimeRef.current = Date.now();
     }
-    if (initialChapterName && initialChapterName !== chapterName) {
-      setChapterName(initialChapterName);
-      setSessionTitle(`${initialChapterName} Notes`);
-    }
-    if (initialChapterOrder && initialChapterOrder !== chapterOrder) {
+
+    setSubject(nextSubject);
+    setChapterName(nextChapter);
+    if (initialChapterOrder) {
       setChapterOrder(initialChapterOrder);
     }
   }, [initialSubject, initialChapterName, initialChapterOrder]);
@@ -260,6 +298,10 @@ export default function StudySessionWorkspace({
         setSavedNotesReward(data.reward);
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('notebook-entry-created', { detail: data.entry }));
+          if (data.reward) {
+            window.dispatchEvent(new CustomEvent('study-reward-earned', { detail: data.reward }));
+          }
+          window.dispatchEvent(new CustomEvent('learning-progress-updated', { detail: data.reward }));
         }
         return { success: true, reward: data.reward, entry: data.entry };
       }
@@ -736,7 +778,7 @@ export default function StudySessionWorkspace({
                 Ready to verify your understanding against textbook sources?
               </h3>
               <p className="text-xs text-[#4B5563] max-w-xl">
-                Test your mastery against real curriculum source citations. Passing this check updates your accuracy, awards +40 XP, and unlocks the next chapter on the learning tree!
+                Test your mastery against textbook sources. Earning &ge;80% quiz accuracy on this chapter awards +50 bonus {subject} XP and unlocks the next chapter on the learning tree!
               </p>
             </div>
 
@@ -773,15 +815,16 @@ export default function StudySessionWorkspace({
                 reward = saveRes.reward;
               }
             }
-            const totalEarnedXp = (res.earnedXp || 40) + (reward?.scoreEarned || 0);
-            const totalStars = (reward?.starsEarned || 0) + (res.isCorrect ? 3 : 1);
+            const totalEarnedXp = (res.earnedXp || 40) + (res.questXpEarned || 0) + (reward?.scoreEarned || 0);
+            const totalStars = (reward?.starsEarned || 0) + (res.starsEarned || 0);
             setSummaryData({
               subject,
               chapterName,
               totalXp: totalEarnedXp,
               stars: totalStars,
-              currentStreak: reward?.currentStreak || 3,
+              currentStreak: res.currentStreak || reward?.currentStreak || 1,
               chapterMastered: Boolean(res.chapterMastered),
+              accuracyPercent: Math.round((res.newAccuracy || 0) * 100),
               unlockedNextChapter: res.unlockedNextChapter || null,
               durationMinutes: Math.max(10, Math.round((Date.now() - (sessionStartTimeRef.current || Date.now())) / 60000)),
             });

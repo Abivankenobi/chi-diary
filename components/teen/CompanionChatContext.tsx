@@ -15,9 +15,11 @@ interface CompanionChatContextType {
   messages: ChatMessage[];
   isLoading: boolean;
   characterId: string;
+  activeSubject: string;
   conversationId: string | null;
   prefillInput: string;
   setCharacterId: (id: string) => void;
+  setActiveSubject: (subject: string) => void;
   setPrefillInput: (text: string) => void;
   loadChat: () => Promise<void>;
   sendMessage: (text?: string, extraMetadata?: any) => Promise<void>;
@@ -28,30 +30,41 @@ const CompanionChatContext = createContext<CompanionChatContextType | undefined>
 export function CompanionChatProvider({
   children,
   initialCharacterId = 'moss',
+  initialSubject = 'Mathematics',
 }: {
   children: ReactNode;
   initialCharacterId?: string;
+  initialSubject?: string;
 }) {
   const [characterId, setCharacterIdState] = useState<string>(initialCharacterId);
+  const [activeSubject, setActiveSubjectState] = useState<string>(initialSubject);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [prefillInput, setPrefillInput] = useState('');
 
   const loadChat = useCallback(async () => {
+    const subj = (activeSubject || 'Mathematics').trim();
     try {
-      const res = await fetch('/api/chat');
+      setMessages([]);
+      setConversationId(null);
+      const res = await fetch(`/api/chat?subject=${encodeURIComponent(subj)}`);
       const data = await res.json();
       if (data.conversationId) setConversationId(data.conversationId);
-      if (data.messages) setMessages(data.messages);
+      if (Array.isArray(data.messages)) setMessages(data.messages);
     } catch (err) {
       console.error('Failed to load chat history:', err);
     }
+  }, [activeSubject]);
+
+  const setActiveSubject = useCallback((subject: string) => {
+    const clean = (subject || '').trim() || 'Mathematics';
+    setActiveSubjectState((prev) => (prev === clean ? prev : clean));
   }, []);
 
   useEffect(() => {
     loadChat();
-  }, [characterId, loadChat]);
+  }, [characterId, activeSubject, loadChat]);
 
   const setCharacterId = async (newId: string) => {
     setCharacterIdState(newId);
@@ -84,6 +97,7 @@ export function CompanionChatProvider({
     setIsLoading(true);
 
     try {
+      const targetSubject = extraMetadata?.lessonContext?.subject || extraMetadata?.subject || activeSubject;
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -91,8 +105,13 @@ export function CompanionChatProvider({
           message: text,
           conversationId,
           characterId,
+          subject: targetSubject,
           metadata: extraMetadata,
-          lessonContext: extraMetadata?.lessonContext || (extraMetadata?.chapterName ? { subject: extraMetadata.subject, chapterName: extraMetadata.chapterName } : undefined),
+          lessonContext:
+            extraMetadata?.lessonContext ||
+            (extraMetadata?.chapterName
+              ? { subject: targetSubject, chapterName: extraMetadata.chapterName }
+              : { subject: targetSubject }),
         }),
       });
 
@@ -134,9 +153,11 @@ export function CompanionChatProvider({
         messages,
         isLoading,
         characterId,
+        activeSubject,
         conversationId,
         prefillInput,
         setCharacterId,
+        setActiveSubject,
         setPrefillInput,
         loadChat,
         sendMessage,

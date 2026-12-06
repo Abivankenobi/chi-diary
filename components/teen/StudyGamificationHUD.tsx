@@ -42,10 +42,11 @@ interface RewardToast {
 
 interface Props {
   activeView?: 'learn' | 'practice' | 'notebook' | 'companion' | 'progress';
+  selectedSubject?: string;
   onNavigateToSubjectPractice?: (subj: string) => void;
 }
 
-export default function StudyGamificationHUD({ activeView, onNavigateToSubjectPractice }: Props) {
+export default function StudyGamificationHUD({ activeView, selectedSubject, onNavigateToSubjectPractice }: Props) {
   const [profile, setProfile] = useState<GamificationProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoggingBlock, setIsLoggingBlock] = useState(false);
@@ -69,21 +70,29 @@ export default function StudyGamificationHUD({ activeView, onNavigateToSubjectPr
     fetchProfile();
 
     const handleExternalReward = (e: any) => {
-      if (e.detail) {
+      if (e.detail?.message) {
         setRewardToast({
           message: e.detail.message,
-          stars: e.detail.starsEarned,
-          score: e.detail.scoreEarned,
-          streak: e.detail.currentStreak,
+          stars: e.detail.starsEarned || 0,
+          score: e.detail.scoreEarned || 0,
+          streak: e.detail.currentStreak || 0,
           leveledUp: e.detail.leveledUp,
         });
-        fetchProfile();
       }
+      fetchProfile();
     };
 
     window.addEventListener('study-reward-earned', handleExternalReward);
-    return () => window.removeEventListener('study-reward-earned', handleExternalReward);
+    window.addEventListener('learning-progress-updated', handleExternalReward);
+    window.addEventListener('notebook-entry-created', handleExternalReward);
+    return () => {
+      window.removeEventListener('study-reward-earned', handleExternalReward);
+      window.removeEventListener('learning-progress-updated', handleExternalReward);
+      window.removeEventListener('notebook-entry-created', handleExternalReward);
+    };
   }, [fetchProfile]);
+
+  const activeSubjectName = selectedSubject || 'Mathematics';
 
   const handleLogStudyBlock = async () => {
     setIsLoggingBlock(true);
@@ -93,8 +102,9 @@ export default function StudyGamificationHUD({ activeView, onNavigateToSubjectPr
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           eventType: 'study_focus_block',
-          details: 'Completed 25-minute Deep Focus Study Block',
+          details: `Completed 25-minute Deep Focus Study Block (${activeSubjectName})`,
           minutesSpent: 25,
+          subject: activeSubjectName,
         }),
       });
       const data = await res.json();
@@ -107,6 +117,7 @@ export default function StudyGamificationHUD({ activeView, onNavigateToSubjectPr
           leveledUp: data.reward.leveledUp,
         });
         window.dispatchEvent(new CustomEvent('study-reward-earned', { detail: data.reward }));
+        window.dispatchEvent(new CustomEvent('learning-progress-updated', { detail: data.reward }));
         fetchProfile();
       }
     } catch (err) {
@@ -219,8 +230,8 @@ export default function StudyGamificationHUD({ activeView, onNavigateToSubjectPr
                 {isLoggingBlock
                   ? 'Logging Study Session...'
                   : profile.studyHoursActive
-                  ? `Claim Focus Study Block (+${sched.bonusStarMultiplier * 2} ⭐ & +60 XP)`
-                  : 'Log Study Focus Block (+2 ⭐ & +30 XP)'}
+                  ? `Claim Focus Block (+${sched.bonusStarMultiplier * 2} ⭐ & +60 ${activeSubjectName} XP)`
+                  : `Log Focus Block (+2 ⭐ & +30 ${activeSubjectName} XP)`}
               </Button>
             </div>
           </div>
@@ -262,37 +273,52 @@ export default function StudyGamificationHUD({ activeView, onNavigateToSubjectPr
                 {profile.stars} <span className="text-sm">⭐</span>
               </div>
               <div className="text-xs font-semibold text-[#92400E]">
-                Earn 2x during study hours
+                Earn {sched.bonusStarMultiplier}x during study hours
               </div>
             </div>
           </div>
 
-          {/* Level & XP */}
-          <div className="bg-[#DCFCE7] border-2 border-[#86EFAC] p-5 rounded-2xl flex flex-col justify-between shadow-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-heading font-extrabold uppercase tracking-wider text-[#166534] flex items-center gap-1.5">
-                <Trophy className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
-                Total Student XP (All Subjects)
-              </span>
-              <span className="text-xs font-heading font-black text-[#15803D]">
-                Level {profile.level} • {profile.levelTitle}
-              </span>
-            </div>
+          {/* Per-Subject Level & XP */}
+          {(() => {
+            const subjStats =
+              profile.subjectBreakdown?.find(
+                (s) => s.subject.toLowerCase() === activeSubjectName.toLowerCase()
+              ) || profile.subjectBreakdown?.[0];
+            const displaySubj = subjStats?.subject || activeSubjectName;
+            const subjXp = subjStats?.subjectXp ?? 0;
+            const subjLvl = subjStats?.subjectLevel ?? 1;
+            const subjTitle = subjStats?.subjectLevelTitle || 'Sprout Scholar 🌱';
+            const subjTarget = subjStats?.subjectTargetXp ?? 100;
+            const subjPct = subjStats?.subjectProgressPercent ?? 0;
 
-            <div className="my-2.5 space-y-1.5">
-              <div className="w-full bg-white border border-[#86EFAC] rounded-full h-3 overflow-hidden">
-                <div
-                  className="bg-[#22C55E] h-full rounded-full transition-all duration-500"
-                  style={{ width: `${profile.levelProgressPercent}%` }}
-                />
+            return (
+              <div className="bg-[#DCFCE7] border-2 border-[#86EFAC] p-5 rounded-2xl flex flex-col justify-between shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-heading font-extrabold uppercase tracking-wider text-[#166534] flex items-center gap-1.5 truncate">
+                    <Trophy className="w-4 h-4 text-[#15803D] shrink-0" aria-hidden="true" />
+                    <span className="truncate">{displaySubj} XP</span>
+                  </span>
+                  <span className="text-xs font-heading font-black text-[#15803D] shrink-0">
+                    Lv.{subjLvl} • {subjTitle}
+                  </span>
+                </div>
+
+                <div className="my-2.5 space-y-1.5">
+                  <div className="w-full bg-white border border-[#86EFAC] rounded-full h-3 overflow-hidden">
+                    <div
+                      className="bg-[#22C55E] h-full rounded-full transition-all duration-500"
+                      style={{ width: `${subjPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-xs font-bold text-[#166534] tabular-nums">
+                  <span>{subjXp} XP</span>
+                  <span>Next Level: {subjTarget} XP</span>
+                </div>
               </div>
-            </div>
-
-            <div className="flex items-center justify-between text-xs font-bold text-[#166534] tabular-nums">
-              <span>{profile.score} XP Overall</span>
-              <span>Next Level: {profile.levelTargetXp} XP</span>
-            </div>
-          </div>
+            );
+          })()}
         </div>
 
         {/* Course-Specific Mastery Matrix */}

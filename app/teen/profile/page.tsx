@@ -199,49 +199,84 @@ export default function TeenProfilePage() {
         </div>
 
         {/* Gamification Stats Trophy Case */}
-        {gamification && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-2xl border-2 border-stone-200/90 shadow-2xs flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-[#FEF3C7] text-amber-500 border border-[#FCD34D] flex items-center justify-center shrink-0">
-                <Star className="w-6 h-6 fill-amber-400" />
-              </div>
-              <div>
-                <div className="text-[10px] text-stone-500 font-heading font-bold uppercase tracking-wider">Total Stars</div>
-                <div className="text-2xl font-heading font-black text-stone-900 tabular-nums">{gamification.stars}</div>
-              </div>
-            </div>
+        {gamification && (() => {
+          const breakdown: any[] = Array.isArray(gamification.subjectBreakdown) ? gamification.subjectBreakdown : [];
+          const topSubject = breakdown.reduce(
+            (best, cur) => ((cur.subjectXp || 0) > (best?.subjectXp || -1) ? cur : best),
+            breakdown[0] || null
+          );
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div className="bg-white p-5 rounded-2xl border-2 border-stone-200/90 shadow-2xs flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-[#FEF3C7] text-amber-500 border border-[#FCD34D] flex items-center justify-center shrink-0">
+                    <Star className="w-6 h-6 fill-amber-400" />
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-stone-500 font-heading font-bold uppercase tracking-wider">Total Stars</div>
+                    <div className="text-2xl font-heading font-black text-stone-900 tabular-nums">{gamification.stars}</div>
+                  </div>
+                </div>
 
-            <div className="bg-white p-5 rounded-2xl border-2 border-stone-200/90 shadow-2xs flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-orange-50 text-orange-500 border border-orange-200 flex items-center justify-center shrink-0">
-                <Flame className="w-6 h-6 fill-orange-400" />
-              </div>
-              <div>
-                <div className="text-[10px] text-stone-500 font-heading font-bold uppercase tracking-wider">Daily Streak</div>
-                <div className="text-2xl font-heading font-black text-stone-900 tabular-nums">{gamification.currentStreak} Days</div>
-              </div>
-            </div>
+                <div className="bg-white p-5 rounded-2xl border-2 border-stone-200/90 shadow-2xs flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-orange-50 text-orange-500 border border-orange-200 flex items-center justify-center shrink-0">
+                    <Flame className="w-6 h-6 fill-orange-400" />
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-stone-500 font-heading font-bold uppercase tracking-wider">Daily Streak</div>
+                    <div className="text-2xl font-heading font-black text-stone-900 tabular-nums">{gamification.currentStreak} Days</div>
+                  </div>
+                </div>
 
-            <div className="bg-white p-5 rounded-2xl border-2 border-stone-200/90 shadow-2xs flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-violet-50 text-violet-600 border border-violet-200 flex items-center justify-center shrink-0">
-                <Trophy className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="text-[10px] text-stone-500 font-heading font-bold uppercase tracking-wider">Level {gamification.level}</div>
-                <div className="text-xs font-heading font-black text-stone-900 truncate">{gamification.levelTitle}</div>
-              </div>
-            </div>
+                <div className="bg-white p-5 rounded-2xl border-2 border-stone-200/90 shadow-2xs flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-violet-50 text-violet-600 border border-violet-200 flex items-center justify-center shrink-0">
+                    <Trophy className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-stone-500 font-heading font-bold uppercase tracking-wider truncate">
+                      {topSubject ? `${topSubject.subject} Lv.${topSubject.subjectLevel || 1}` : `Level ${gamification.level}`}
+                    </div>
+                    <div className="text-xs font-heading font-black text-stone-900 truncate">
+                      {topSubject?.subjectLevelTitle || gamification.levelTitle}
+                    </div>
+                  </div>
+                </div>
 
-            <div className="bg-white p-5 rounded-2xl border-2 border-stone-200/90 shadow-2xs flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC] flex items-center justify-center shrink-0">
-                <Sparkles className="w-6 h-6" />
+                <div className="bg-white p-5 rounded-2xl border-2 border-stone-200/90 shadow-2xs flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC] flex items-center justify-center shrink-0">
+                    <Sparkles className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-stone-500 font-heading font-bold uppercase tracking-wider truncate">
+                      {topSubject ? `${topSubject.subject} XP` : 'Top Subject XP'}
+                    </div>
+                    <div className="text-2xl font-heading font-black text-stone-900 tabular-nums">
+                      {topSubject?.subjectXp ?? 0} XP
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div>
-                <div className="text-[10px] text-stone-500 font-heading font-bold uppercase tracking-wider">Focus XP</div>
-                <div className="text-2xl font-heading font-black text-stone-900 tabular-nums">{gamification.score} XP</div>
-              </div>
+
+              {breakdown.length > 0 && (
+                <div className="bg-white p-4 rounded-2xl border-2 border-stone-200/90 shadow-2xs">
+                  <div className="text-[11px] text-stone-500 font-heading font-extrabold uppercase tracking-wider mb-3">
+                    XP &amp; Levels by Subject
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    {breakdown.map((sb) => (
+                      <div key={sb.subject} className="bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-heading font-bold text-stone-800 truncate">{sb.subject}</span>
+                        <span className="text-xs font-heading font-black text-[#15803D] tabular-nums shrink-0">
+                          {sb.subjectXp ?? 0} XP &bull; Lv.{sb.subjectLevel ?? 1}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Profile Settings Form */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-stone-200/90 shadow-sm">

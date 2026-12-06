@@ -9,6 +9,7 @@ from backend.models_orm import (
     ProgressionTopic, TopicMastery, SourceQuiz, PromptImpression, User,
     Chapter
 )
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from backend.llm.provider import call_llm
 from backend.utils import now_iso
@@ -251,14 +252,15 @@ def init_learning_journey_for_user(user_id: str):
                 unlockedAt=now
             ))
 
-        # 5. Check Gamification Profile XP and Pacing
+        # 5. Check Gamification Profile Pacing & Subject XP Map
         gp = db.query(GamificationProfile).filter_by(userId=user_id).first()
         if gp:
-            if gp.score < 680:
-                gp.score = 680
-            if gp.level < 4:
-                gp.level = 4
-                gp.levelTitle = "Algebra Explorer"
+            from backend.gamification import calculate_level
+            if gp.subjectXp is None:
+                gp.subjectXp = {}
+            lvl, title, _, _ = calculate_level(gp.score or 0)
+            gp.level = lvl
+            gp.levelTitle = title
             if not gp.adaptivePacing:
                 gp.adaptivePacing = {
                     "learningSpeed": "moderate",
@@ -268,6 +270,22 @@ def init_learning_journey_for_user(user_id: str):
                     "dailyTargetMinutes": 35
                 }
         db.commit()
+
+def ensure_subject_quests(db, user_id: str, subject: str, today_str: Optional[str] = None) -> None:
+    """Create today's quests for `subject` if they do not yet exist (idempotent)."""
+    clean_subj = " ".join((subject or "").split())
+    if not clean_subj:
+        return
+    t_str = today_str or datetime.now().strftime("%Y-%m-%d")
+    now = now_iso()
+    for q in build_daily_quests(db, user_id, t_str, now, subject=clean_subj):
+        if not db.get(LearningQuest, q["id"]):
+            db.add(LearningQuest(**q))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+
 
 def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> Dict[str, Any]:
     init_learning_journey_for_user(user_id)
@@ -279,8 +297,19 @@ def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> D
     target_subject = ensure_chapters_for_subject(user_id, requested_subject) or requested_subject
 
     with SessionLocal() as db:
+        ensure_subject_quests(db, user_id, target_subject, today_str)
         gp = db.query(GamificationProfile).filter_by(userId=user_id).first()
-        quests = db.query(LearningQuest).filter_by(userId=user_id, assignedDate=today_str).order_by(LearningQuest.createdAt.asc()).all()
+        quests = (
+            db.query(LearningQuest)
+            .filter(
+                LearningQuest.userId == user_id,
+                LearningQuest.assignedDate == today_str,
+                (func.lower(LearningQuest.subject) == target_subject.strip().lower())
+                | (LearningQuest.subject == "All"),
+            )
+            .order_by(LearningQuest.createdAt.asc())
+            .all()
+        )
         achievements = db.query(LearningAchievement).filter_by(userId=user_id).order_by(LearningAchievement.unlockedAt.desc()).all()
 
         grace_days = ((gp.adaptivePacing or {}).get("streakGraceDays", 1) if gp else 1)
@@ -296,13 +325,9 @@ def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> D
             .all()
         )
 
-        from backend.gamification import calculate_level
-        current_xp = gp.score if gp else 0
-        current_level, level_title, base_xp, next_level_xp = calculate_level(current_xp)
-        if gp and (gp.level != current_level or gp.levelTitle != level_title):
-            gp.level = current_level
-            gp.levelTitle = level_title
-            db.commit()
+        from backend.gamification import calculate_level, get_subject_xp
+        subj_xp = get_subject_xp(gp.subjectXp if gp else {}, target_subject)
+        current_level, level_title, base_xp, next_level_xp = calculate_level(subj_xp)
 
         current_chapter = None
         for c in chapters:
@@ -315,11 +340,13 @@ def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> D
         chapter_dicts = [c.to_dict() for c in chapters]
 
         return {
-            "currentXp": current_xp,
+            "subject": target_subject,
+            "currentXp": subj_xp,
             "level": current_level,
             "levelTitle": level_title,
             "levelBaseXp": base_xp,
             "nextLevelXp": next_level_xp,
+            "subjectXpMap": dict(gp.subjectXp or {}) if gp else {},
             "currentPath": {
                 "subject": target_subject,
                 "chapterName": f"{target_subject} Pathway",
@@ -685,48 +712,9 @@ def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -
                 "message": "Incorrect attempt. Check the next hint below before your next attempt!"
             }
 
-        # Case 2: Correct answer - finalize quiz, award XP, complete quests and unlock chapter
+        # Case 2: Correct answer - finalize quiz, evaluate mastery, award per-subject XP/stars/streak, complete quests
         sq.status = "SUBMITTED"
         earned_xp = 40
-        gp = db.query(GamificationProfile).filter_by(userId=user_id).first()
-        if gp:
-            gp.score += earned_xp
-            from backend.gamification import calculate_level
-            lvl, title, _, _ = calculate_level(gp.score)
-            gp.level = lvl
-            gp.levelTitle = title
-            gp.updatedAt = now
-
-        # Update Source Knowledge Check Quest
-        today_str = datetime.now().strftime("%Y-%m-%d")
-        quest = db.query(LearningQuest).filter_by(userId=user_id, questType="source_knowledge_check", assignedDate=today_str).first()
-        if quest:
-            quest.currentProgress = 1
-            quest.isCompleted = True
-            quest.completedAt = now
-
-        # A correct answer in the subject of a "revise what you missed" quest completes it
-        revise_quest = db.query(LearningQuest).filter_by(
-            userId=user_id, questType="revise_concepts", assignedDate=today_str, isCompleted=False
-        ).first()
-        if revise_quest and (revise_quest.subject in ("All", None) or revise_quest.subject == sq.subject):
-            revise_quest.currentProgress = 1
-            revise_quest.isCompleted = True
-            revise_quest.completedAt = now
-
-        # Check for Concept Master Achievement
-        ach = db.query(LearningAchievement).filter_by(userId=user_id, badgeKey="concept_master").first()
-        if not ach:
-            db.add(LearningAchievement(
-                id=f"ach-{uuid.uuid4()}",
-                userId=user_id,
-                badgeKey="concept_master",
-                title="Concept Master",
-                description="Demonstrated conceptual understanding across source-linked validation quizzes.",
-                icon="🎓",
-                demonstratedEvidence=f"Passed source-linked knowledge check on {sq.topic} ({sq.sourceReference}).",
-                unlockedAt=now
-            ))
 
         chapter_mastered_just_now = False
         unlocked_next_chapter_name = None
@@ -743,11 +731,7 @@ def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -
             if not chapter.isMastered and chapter.demonstratedAccuracy >= chapter.masteryThreshold and chapter.passedAttempts >= 1:
                 chapter.isMastered = True
                 chapter_mastered_just_now = True
-
-                # Bonus XP for mastering a chapter!
-                if gp:
-                    gp.score += 50
-                    earned_xp += 50
+                earned_xp += 50
 
                 # Unlock the next chapter in order
                 next_chap = db.query(Chapter).filter_by(
@@ -762,14 +746,87 @@ def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -
                     unlocked_next_chapter_name = next_chap.chapterName
                     unlocked_next_chapter_order = next_chap.chapterOrder
 
+                # Unlock Comeback badge if student recovered from an earlier missed attempt
+                if chapter.totalQuizAttempts > chapter.passedAttempts:
+                    comeback = db.query(LearningAchievement).filter_by(userId=user_id, badgeKey="comeback").first()
+                    if not comeback:
+                        db.add(LearningAchievement(
+                            id=f"ach-{uuid.uuid4()}",
+                            userId=user_id,
+                            badgeKey="comeback",
+                            title="Comeback",
+                            description="Successfully revisited and mastered a previously difficult topic after review.",
+                            icon="🔥",
+                            demonstratedEvidence=f"Mastered {chapter.chapterName} after earlier retry attempts.",
+                            unlockedAt=now,
+                        ))
+
+        from backend.gamification import (
+            apply_reward_to_profile,
+            calculate_level,
+            complete_matching_quests,
+            is_currently_study_hours,
+        )
+
+        is_active, _, sched = is_currently_study_hours(user_id)
+        multiplier = sched.get("bonusStarMultiplier", 2) if is_active else 1
+        quiz_stars = 1 * multiplier
+
+        reward = apply_reward_to_profile(
+            db,
+            user_id=user_id,
+            event_type="source_quiz_passed",
+            details=f"Passed knowledge check on {sq.topic} ({target_subject})",
+            xp_delta=earned_xp,
+            stars_delta=quiz_stars,
+            subject=target_subject,
+            update_streak=True,
+            during_study_hours=is_active,
+        )
+
+        # Complete source_knowledge_check & revise_concepts quests for this subject and credit their xpReward
+        ensure_subject_quests(db, user_id, target_subject)
+        quest_res = complete_matching_quests(
+            db,
+            user_id=user_id,
+            quest_types=["source_knowledge_check", "revise_concepts"],
+            subject=target_subject,
+        )
+
+        # Check for Concept Master Achievement
+        ach = db.query(LearningAchievement).filter_by(userId=user_id, badgeKey="concept_master").first()
+        if not ach:
+            db.add(LearningAchievement(
+                id=f"ach-{uuid.uuid4()}",
+                userId=user_id,
+                badgeKey="concept_master",
+                title="Concept Master",
+                description="Demonstrated conceptual understanding across source-linked validation quizzes.",
+                icon="🎓",
+                demonstratedEvidence=f"Passed source-linked knowledge check on {sq.topic} ({sq.sourceReference}).",
+                unlockedAt=now
+            ))
+
         db.commit()
+
+        final_subject_xp = reward["subjectXp"] + quest_res["questXpEarned"]
+        s_lvl, s_title, _, _ = calculate_level(final_subject_xp)
 
         return {
             "isCorrect": True,
             "correctOptionIndex": sq.correctOptionIndex,
             "explanation": sq.explanation,
             "earnedXp": earned_xp,
+            "questXpEarned": quest_res["questXpEarned"],
+            "completedQuests": quest_res["completedQuests"],
+            "starsEarned": quiz_stars,
             "sourceReference": sq.sourceReference,
+            "subject": target_subject,
+            "subjectXp": final_subject_xp,
+            "subjectLevel": s_lvl,
+            "subjectLevelTitle": s_title,
+            "currentStreak": reward["currentStreak"],
+            "masteryThreshold": chapter.masteryThreshold if chapter else 0.80,
             "chapterMastered": chapter_mastered_just_now,
             "chapterName": chapter.chapterName if chapter else "",
             "newAccuracy": chapter.demonstratedAccuracy if chapter else 0.0,

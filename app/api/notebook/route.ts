@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDb } from '@/lib/database/db';
 import { calculateLevel } from '@/lib/gamification';
+import { proxyToBackend } from '@/lib/backendProxy';
 import crypto from 'crypto';
 
 export async function GET(req: NextRequest) {
+  const proxied = await proxyToBackend(req);
+  if (proxied) return proxied;
+
   try {
     let targetUserId = 'teen-1';
     try {
@@ -53,6 +57,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const rawBody = await req.text();
+  const proxied = await proxyToBackend(req, rawBody);
+  if (proxied) return proxied;
+
   try {
     let targetUserId = 'teen-1';
     try {
@@ -70,7 +78,7 @@ export async function POST(req: NextRequest) {
       keyPointers,
       sessionNotes,
       durationMinutes,
-    } = await req.json();
+    } = JSON.parse(rawBody || '{}');
 
     const title = (sessionTitle || '').trim() || `${subjectName || 'Study'} Session Notes`;
 

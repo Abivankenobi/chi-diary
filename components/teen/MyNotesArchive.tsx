@@ -19,6 +19,7 @@ interface NotebookEntry {
 }
 
 interface MyNotesArchiveProps {
+  selectedSubject?: string;
   onDiscussWithCompanion?: (contextText: string) => void;
 }
 
@@ -27,15 +28,23 @@ const SUBJECT_ACCENTS: Record<string, { border: string; bg: string; text: string
   blue: { border: 'border-[#2563EB]', bg: 'bg-[#DBEAFE]', text: 'text-[#1E40AF]' },
   amber: { border: 'border-[#D97706]', bg: 'bg-[#FEF3C7]', text: 'text-[#92400E]' },
   purple: { border: 'border-[#7C3AED]', bg: 'bg-[#EDE9FE]', text: 'text-[#5B21B6]' },
+  rose: { border: 'border-[#E11D48]', bg: 'bg-[#FFE4E6]', text: 'text-[#9F1239]' },
+  cyan: { border: 'border-[#0891B2]', bg: 'bg-[#CFFAFE]', text: 'text-[#155E75]' },
   teal: { border: 'border-[#0D9488]', bg: 'bg-[#CCFBF1]', text: 'text-[#115E59]' },
   indigo: { border: 'border-[#4F46E5]', bg: 'bg-[#E0E7FF]', text: 'text-[#3730A3]' },
 };
 
-export default function MyNotesArchive({ onDiscussWithCompanion }: MyNotesArchiveProps) {
+export default function MyNotesArchive({ selectedSubject, onDiscussWithCompanion }: MyNotesArchiveProps) {
   const [entries, setEntries] = useState<NotebookEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterSubject, setFilterSubject] = useState<string>('all');
+  const [filterSubject, setFilterSubject] = useState<string>(selectedSubject || 'all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  useEffect(() => {
+    if (selectedSubject) {
+      setFilterSubject(selectedSubject);
+    }
+  }, [selectedSubject]);
 
   const loadArchive = useCallback(async () => {
     setLoading(true);
@@ -75,10 +84,16 @@ export default function MyNotesArchive({ onDiscussWithCompanion }: MyNotesArchiv
     };
   }, [loadArchive]);
 
-  const subjects = Array.from(new Set(entries.map((e) => e.subjectName)));
+  const subjects = Array.from(
+    new Set([
+      ...(selectedSubject ? [selectedSubject] : []),
+      ...entries.map((e) => e.subjectName),
+    ])
+  );
 
   const filteredEntries = entries.filter((e) => {
-    const matchesSubj = filterSubject === 'all' || e.subjectName === filterSubject;
+    const matchesSubj =
+      filterSubject === 'all' || e.subjectName.trim().toLowerCase() === filterSubject.trim().toLowerCase();
     const matchesSearch =
       searchQuery === '' ||
       e.sessionTitle.toLowerCase().includes(searchQuery.toLowerCase()) ||

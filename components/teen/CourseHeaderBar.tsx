@@ -32,6 +32,8 @@ const THEME_ACCENTS: Record<string, { bg: string; border: string; text: string; 
   blue: { bg: 'bg-[#DBEAFE]', border: 'border-[#2563EB]', text: 'text-[#1E40AF]', badge: 'bg-[#2563EB] text-white' },
   amber: { bg: 'bg-[#FEF3C7]', border: 'border-[#D97706]', text: 'text-[#92400E]', badge: 'bg-[#D97706] text-white' },
   purple: { bg: 'bg-[#EDE9FE]', border: 'border-[#7C3AED]', text: 'text-[#5B21B6]', badge: 'bg-[#7C3AED] text-white' },
+  rose: { bg: 'bg-[#FFE4E6]', border: 'border-[#E11D48]', text: 'text-[#9F1239]', badge: 'bg-[#E11D48] text-white' },
+  cyan: { bg: 'bg-[#CFFAFE]', border: 'border-[#0891B2]', text: 'text-[#155E75]', badge: 'bg-[#0891B2] text-white' },
   teal: { bg: 'bg-[#CCFBF1]', border: 'border-[#0D9488]', text: 'text-[#115E59]', badge: 'bg-[#0D9488] text-white' },
   indigo: { bg: 'bg-[#E0E7FF]', border: 'border-[#4F46E5]', text: 'text-[#3730A3]', badge: 'bg-[#4F46E5] text-white' },
 };
@@ -55,14 +57,23 @@ export default function CourseHeaderBar({
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    fetch('/api/subjects')
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.subjects && d.subjects.length > 0) {
-          setSubjects(d.subjects);
-        }
-      })
-      .catch(() => {});
+    const loadSubjects = () => {
+      fetch('/api/subjects')
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.subjects && d.subjects.length > 0) {
+            setSubjects(d.subjects);
+          }
+        })
+        .catch(() => {});
+    };
+    loadSubjects();
+    window.addEventListener('subjects-updated', loadSubjects);
+    window.addEventListener('focus', loadSubjects);
+    return () => {
+      window.removeEventListener('subjects-updated', loadSubjects);
+      window.removeEventListener('focus', loadSubjects);
+    };
   }, []);
 
   const activeSubjectObj = subjects.find((s) => s.name === selectedSubject) || subjects[0] || DEFAULT_SUBJECTS[0];

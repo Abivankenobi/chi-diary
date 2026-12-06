@@ -283,3 +283,124 @@ def test_quiz_retry_flow_hides_answer_until_correct():
         assert sq.status == "SUBMITTED"
         assert sq.isCorrect is True
 
+
+def test_per_subject_xp_isolation_and_custom_breakdown():
+    from backend.gamification import get_gamification_profile, record_study_activity
+    from backend.models_orm import GamificationProfile, StudySubject
+
+    user_id = _make_user()
+    with SessionLocal() as db:
+        db.add(StudySubject(
+            id=f"{user_id}-s1", userId=user_id, subjectNumber=1,
+            name="Astrophysics", targetGoal="Stars and orbits", color="indigo",
+            createdAt=now_iso(), updatedAt=now_iso(),
+        ))
+        db.commit()
+
+    record_study_activity(user_id, "study_focus_block", "Studied orbits", minutes_spent=25, subject="Astrophysics")
+    state_astro = lj.get_learning_journey_state(user_id, subject="Astrophysics")
+    state_math = lj.get_learning_journey_state(user_id, subject="Mathematics")
+
+    assert state_astro["currentXp"] >= 30
+    assert state_math["currentXp"] == 0
+
+    prof = get_gamification_profile(user_id)
+    astro_row = next(r for r in prof["subjectBreakdown"] if r["subject"] == "Astrophysics")
+    assert astro_row["subjectXp"] == state_astro["currentXp"]
+    assert astro_row["subjectLevel"] >= 1
+
+
+def test_attempted_failed_quiz_triggers_revise_quest_and_quest_pays_xp():
+    from backend.gamification import get_subject_xp
+    from backend.models_orm import GamificationProfile
+
+    user_id = _make_user()
+    today = datetime.now().strftime("%Y-%m-%d")
+    ld.ensure_chapters_for_subject(user_id, "Chemistry")
+
+    missed_id = f"sq-{uuid.uuid4()}"
+    with SessionLocal() as db:
+        db.add(SourceQuiz(
+            id=missed_id, userId=user_id, subject="Chemistry", topic="Atomic Structure",
+            sourceReference="Chem Ch 1", omittedDetail="Orbitals", quizQuestion="Q?",
+            options=["a", "b", "c", "d"], correctOptionIndex=2, explanation="exp",
+            status="PENDING", createdAt=now_iso(),
+        ))
+        db.commit()
+
+    # Failing puts quiz into ATTEMPTED status -> must trigger revise_concepts quest
+    res_fail = lj.submit_source_quiz(missed_id, 0, user_id)
+    assert res_fail["isCorrect"] is False
+
+    state = lj.get_learning_journey_state(user_id, subject="Chemistry")
+    quest_types = {q["questType"] for q in state["todayQuests"]}
+    assert "revise_concepts" in quest_types
+
+    # Passing on retry awards 40 quiz XP + source_knowledge_check (40) + revise_concepts (20) = 60 quest XP
+    res_pass = lj.submit_source_quiz(missed_id, 2, user_id)
+    assert res_pass["isCorrect"] is True
+    assert res_pass["earnedXp"] == 40
+    assert res_pass["questXpEarned"] == 60
+    assert res_pass["subjectXp"] == 100
+    assert res_pass["starsEarned"] >= 1
+
+    with SessionLocal() as db:
+        gp = db.get(GamificationProfile, user_id)
+        assert get_subject_xp(gp.subjectXp, "Chemistry") == 100
+
+
+def test_streak_grace_days_preserved():
+    from backend.gamification import apply_reward_to_profile
+    from backend.models_orm import GamificationProfile
+
+    user_id = _make_user()
+    two_days_ago = (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d")
+    with SessionLocal() as db:
+        db.add(GamificationProfile(
+            userId=user_id, score=100, stars=5, currentStreak=4, longestStreak=4,
+            lastStudyDate=two_days_ago, level=2, levelTitle="Focus Explorer 🌿",
+            adaptivePacing={"streakGraceDays": 1}, subjectXp={}, updatedAt=now_iso(),
+        ))
+        db.commit()
+        reward = apply_reward_to_profile(db, user_id, "study_notebook_session", "Grace check", xp_delta=20, stars_delta=1, subject="Mathematics")
+        db.commit()
+
+    assert reward["currentStreak"] == 5
+    assert reward["streakIncremented"] is True
+
+
+def test_quests_strictly_isolated_per_subject():
+    user_id = _make_user()
+    ld.ensure_chapters_for_subject(user_id, "Mathematics")
+    ld.ensure_chapters_for_subject(user_id, "History & Social Studies")
+
+    math_state = lj.get_learning_journey_state(user_id, subject="Mathematics")
+    hist_state = lj.get_learning_journey_state(user_id, subject="History & Social Studies")
+
+    math_subjects = {q["subject"] for q in math_state["todayQuests"] if q["subject"] != "All"}
+    hist_subjects = {q["subject"] for q in hist_state["todayQuests"] if q["subject"] != "All"}
+    assert math_subjects == {"Mathematics"}
+    assert hist_subjects == {"History & Social Studies"}
+
+    # Pass a History quiz -> History quest completes, Mathematics quest stays uncompleted!
+    quiz_id = f"sq-{uuid.uuid4()}"
+    with SessionLocal() as db:
+        db.add(SourceQuiz(
+            id=quiz_id, userId=user_id, subject="History & Social Studies",
+            topic="Foundations of History & Social Studies",
+            sourceReference="Ref", omittedDetail="Det", quizQuestion="Q?",
+            options=["a", "b", "c", "d"], correctOptionIndex=0, explanation="ok",
+            status="PENDING", createdAt=now_iso(),
+        ))
+        db.commit()
+
+    lj.submit_source_quiz(quiz_id, 0, user_id)
+
+    hist_after = lj.get_learning_journey_state(user_id, subject="History & Social Studies")
+    math_after = lj.get_learning_journey_state(user_id, subject="Mathematics")
+
+    hist_check = next(q for q in hist_after["todayQuests"] if q["questType"] == "source_knowledge_check")
+    math_check = next(q for q in math_after["todayQuests"] if q["questType"] == "source_knowledge_check")
+    assert hist_check["isCompleted"] is True
+    assert math_check["isCompleted"] is False
+

@@ -58,6 +58,22 @@ const THEME_ACCENTS: Record<string, {
   activeRing: string;
   activeText: string;
   iconText: string;
+  iconBoxBg: string;
+  iconBoxBorder: string;
+  badgeBg: string;
+  badgeText: string;
+  badgeBorder: string;
+  progressBarBg: string;
+  nodeMasteredBg: string;
+  nodeMasteredBorder: string;
+  nodeMasteredRing: string;
+  nodeMasteredBadge: string;
+  buttonBg: string;
+  buttonHover: string;
+  buttonBorder: string;
+  questDoneBg: string;
+  questDoneBorder: string;
+  questDoneText: string;
 }> = {
   emerald: {
     bannerBg: 'bg-[#15803D]',
@@ -67,6 +83,22 @@ const THEME_ACCENTS: Record<string, {
     activeRing: 'ring-[#86EFAC]',
     activeText: 'text-[#15803D]',
     iconText: 'text-[#15803D]',
+    iconBoxBg: 'bg-[#DCFCE7]',
+    iconBoxBorder: 'border-[#86EFAC]',
+    badgeBg: 'bg-[#DCFCE7]',
+    badgeText: 'text-[#166534]',
+    badgeBorder: 'border-[#86EFAC]',
+    progressBarBg: 'bg-[#22C55E]',
+    nodeMasteredBg: 'bg-[#15803D]',
+    nodeMasteredBorder: 'border-[#14532D]',
+    nodeMasteredRing: 'ring-[#86EFAC]/50',
+    nodeMasteredBadge: 'text-[#166534] bg-[#DCFCE7] border-[#86EFAC]',
+    buttonBg: 'bg-[#15803D]',
+    buttonHover: 'hover:bg-[#166534]',
+    buttonBorder: 'border-[#14532D]',
+    questDoneBg: 'bg-[#DCFCE7]/60',
+    questDoneBorder: 'border-[#86EFAC]',
+    questDoneText: 'text-[#166534]',
   },
   blue: {
     bannerBg: 'bg-[#2563EB]',
@@ -76,6 +108,22 @@ const THEME_ACCENTS: Record<string, {
     activeRing: 'ring-[#BFDBFE]',
     activeText: 'text-[#2563EB]',
     iconText: 'text-[#2563EB]',
+    iconBoxBg: 'bg-[#DBEAFE]',
+    iconBoxBorder: 'border-[#93C5FD]',
+    badgeBg: 'bg-[#DBEAFE]',
+    badgeText: 'text-[#1E40AF]',
+    badgeBorder: 'border-[#93C5FD]',
+    progressBarBg: 'bg-[#3B82F6]',
+    nodeMasteredBg: 'bg-[#2563EB]',
+    nodeMasteredBorder: 'border-[#1E40AF]',
+    nodeMasteredRing: 'ring-[#93C5FD]/50',
+    nodeMasteredBadge: 'text-[#1E40AF] bg-[#DBEAFE] border-[#93C5FD]',
+    buttonBg: 'bg-[#2563EB]',
+    buttonHover: 'hover:bg-[#1D4ED8]',
+    buttonBorder: 'border-[#1E40AF]',
+    questDoneBg: 'bg-[#DBEAFE]/60',
+    questDoneBorder: 'border-[#93C5FD]',
+    questDoneText: 'text-[#1E40AF]',
   },
   amber: {
     bannerBg: 'bg-[#D97706]',
@@ -85,6 +133,22 @@ const THEME_ACCENTS: Record<string, {
     activeRing: 'ring-[#FDE68A]',
     activeText: 'text-[#D97706]',
     iconText: 'text-[#D97706]',
+    iconBoxBg: 'bg-[#FEF3C7]',
+    iconBoxBorder: 'border-[#FDE68A]',
+    badgeBg: 'bg-[#FEF3C7]',
+    badgeText: 'text-[#92400E]',
+    badgeBorder: 'border-[#FDE68A]',
+    progressBarBg: 'bg-[#F59E0B]',
+    nodeMasteredBg: 'bg-[#D97706]',
+    nodeMasteredBorder: 'border-[#B45309]',
+    nodeMasteredRing: 'ring-[#FDE68A]/60',
+    nodeMasteredBadge: 'text-[#92400E] bg-[#FEF3C7] border-[#FDE68A]',
+    buttonBg: 'bg-[#D97706]',
+    buttonHover: 'hover:bg-[#B45309]',
+    buttonBorder: 'border-[#92400E]',
+    questDoneBg: 'bg-[#FEF3C7]/70',
+    questDoneBorder: 'border-[#FDE68A]',
+    questDoneText: 'text-[#92400E]',
   },
   purple: {
     bannerBg: 'bg-[#7C3AED]',
@@ -94,6 +158,72 @@ const THEME_ACCENTS: Record<string, {
     activeRing: 'ring-[#DDD6FE]',
     activeText: 'text-[#7C3AED]',
     iconText: 'text-[#7C3AED]',
+    iconBoxBg: 'bg-[#EDE9FE]',
+    iconBoxBorder: 'border-[#DDD6FE]',
+    badgeBg: 'bg-[#EDE9FE]',
+    badgeText: 'text-[#5B21B6]',
+    badgeBorder: 'border-[#C4B5FD]',
+    progressBarBg: 'bg-[#8B5CF6]',
+    nodeMasteredBg: 'bg-[#7C3AED]',
+    nodeMasteredBorder: 'border-[#5B21B6]',
+    nodeMasteredRing: 'ring-[#DDD6FE]/60',
+    nodeMasteredBadge: 'text-[#5B21B6] bg-[#EDE9FE] border-[#C4B5FD]',
+    buttonBg: 'bg-[#7C3AED]',
+    buttonHover: 'hover:bg-[#6D28D9]',
+    buttonBorder: 'border-[#5B21B6]',
+    questDoneBg: 'bg-[#EDE9FE]/70',
+    questDoneBorder: 'border-[#C4B5FD]',
+    questDoneText: 'text-[#5B21B6]',
+  },
+  rose: {
+    bannerBg: 'bg-[#E11D48]',
+    bannerBorder: 'border-[#BE123C]',
+    pillSelected: 'bg-[#E11D48] text-white border-[#9F1239]',
+    activeNodeBorder: 'border-[#E11D48]',
+    activeRing: 'ring-[#FECDD3]',
+    activeText: 'text-[#E11D48]',
+    iconText: 'text-[#E11D48]',
+    iconBoxBg: 'bg-[#FFE4E6]',
+    iconBoxBorder: 'border-[#FECDD3]',
+    badgeBg: 'bg-[#FFE4E6]',
+    badgeText: 'text-[#9F1239]',
+    badgeBorder: 'border-[#FECDD3]',
+    progressBarBg: 'bg-[#F43F5E]',
+    nodeMasteredBg: 'bg-[#E11D48]',
+    nodeMasteredBorder: 'border-[#9F1239]',
+    nodeMasteredRing: 'ring-[#FECDD3]/60',
+    nodeMasteredBadge: 'text-[#9F1239] bg-[#FFE4E6] border-[#FECDD3]',
+    buttonBg: 'bg-[#E11D48]',
+    buttonHover: 'hover:bg-[#BE123C]',
+    buttonBorder: 'border-[#9F1239]',
+    questDoneBg: 'bg-[#FFE4E6]/70',
+    questDoneBorder: 'border-[#FECDD3]',
+    questDoneText: 'text-[#9F1239]',
+  },
+  cyan: {
+    bannerBg: 'bg-[#0891B2]',
+    bannerBorder: 'border-[#0E7490]',
+    pillSelected: 'bg-[#0891B2] text-white border-[#155E75]',
+    activeNodeBorder: 'border-[#0891B2]',
+    activeRing: 'ring-[#A5F3FC]',
+    activeText: 'text-[#0891B2]',
+    iconText: 'text-[#0891B2]',
+    iconBoxBg: 'bg-[#CFFAFE]',
+    iconBoxBorder: 'border-[#A5F3FC]',
+    badgeBg: 'bg-[#CFFAFE]',
+    badgeText: 'text-[#155E75]',
+    badgeBorder: 'border-[#A5F3FC]',
+    progressBarBg: 'bg-[#06B6D4]',
+    nodeMasteredBg: 'bg-[#0891B2]',
+    nodeMasteredBorder: 'border-[#155E75]',
+    nodeMasteredRing: 'ring-[#A5F3FC]/60',
+    nodeMasteredBadge: 'text-[#155E75] bg-[#CFFAFE] border-[#A5F3FC]',
+    buttonBg: 'bg-[#0891B2]',
+    buttonHover: 'hover:bg-[#0E7490]',
+    buttonBorder: 'border-[#155E75]',
+    questDoneBg: 'bg-[#CFFAFE]/70',
+    questDoneBorder: 'border-[#A5F3FC]',
+    questDoneText: 'text-[#155E75]',
   },
   teal: {
     bannerBg: 'bg-[#0D9488]',
@@ -103,6 +233,22 @@ const THEME_ACCENTS: Record<string, {
     activeRing: 'ring-[#99F6E4]',
     activeText: 'text-[#0D9488]',
     iconText: 'text-[#0D9488]',
+    iconBoxBg: 'bg-[#CCFBF1]',
+    iconBoxBorder: 'border-[#99F6E4]',
+    badgeBg: 'bg-[#CCFBF1]',
+    badgeText: 'text-[#115E59]',
+    badgeBorder: 'border-[#99F6E4]',
+    progressBarBg: 'bg-[#14B8A6]',
+    nodeMasteredBg: 'bg-[#0D9488]',
+    nodeMasteredBorder: 'border-[#115E59]',
+    nodeMasteredRing: 'ring-[#99F6E4]/60',
+    nodeMasteredBadge: 'text-[#115E59] bg-[#CCFBF1] border-[#99F6E4]',
+    buttonBg: 'bg-[#0D9488]',
+    buttonHover: 'hover:bg-[#0F766E]',
+    buttonBorder: 'border-[#115E59]',
+    questDoneBg: 'bg-[#CCFBF1]/70',
+    questDoneBorder: 'border-[#99F6E4]',
+    questDoneText: 'text-[#115E59]',
   },
   indigo: {
     bannerBg: 'bg-[#4F46E5]',
@@ -112,19 +258,37 @@ const THEME_ACCENTS: Record<string, {
     activeRing: 'ring-[#C7D2FE]',
     activeText: 'text-[#4F46E5]',
     iconText: 'text-[#4F46E5]',
+    iconBoxBg: 'bg-[#E0E7FF]',
+    iconBoxBorder: 'border-[#C7D2FE]',
+    badgeBg: 'bg-[#E0E7FF]',
+    badgeText: 'text-[#3730A3]',
+    badgeBorder: 'border-[#C7D2FE]',
+    progressBarBg: 'bg-[#6366F1]',
+    nodeMasteredBg: 'bg-[#4F46E5]',
+    nodeMasteredBorder: 'border-[#3730A3]',
+    nodeMasteredRing: 'ring-[#C7D2FE]/60',
+    nodeMasteredBadge: 'text-[#3730A3] bg-[#E0E7FF] border-[#C7D2FE]',
+    buttonBg: 'bg-[#4F46E5]',
+    buttonHover: 'hover:bg-[#4338CA]',
+    buttonBorder: 'border-[#3730A3]',
+    questDoneBg: 'bg-[#E0E7FF]/70',
+    questDoneBorder: 'border-[#C7D2FE]',
+    questDoneText: 'text-[#3730A3]',
   },
 };
 
 interface LearningJourneyCardProps {
   selectedSubject?: string;
   onSelectSubject?: (subj: string) => void;
-  onStartSession?: (subject: string, chapter: Chapter) => void;
+  onStartSession?: (subject: string, chapter: { chapterName: string; chapterOrder: number }) => void;
+  onActiveChapterResolved?: (subject: string, chapter: { chapterName: string; chapterOrder: number }) => void;
 }
 
 export default function LearningJourneyCard({
   selectedSubject: externalSelectedSubject,
   onSelectSubject,
   onStartSession,
+  onActiveChapterResolved,
 }: LearningJourneyCardProps = {}) {
   const [journey, setJourney] = useState<any>(null);
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
@@ -141,19 +305,28 @@ export default function LearningJourneyCard({
 
   // Fetch subjects configured for this teen
   useEffect(() => {
-    fetch('/api/subjects')
-      .then(r => r.json())
-      .then(d => {
-        if (d.subjects && d.subjects.length > 0) {
-          setSubjects(d.subjects);
-          if (!externalSelectedSubject && !d.subjects.some((s: SubjectItem) => s.name === selectedSubject)) {
-            const first = d.subjects[0].name;
-            setSelectedSubject(first);
-            onSelectSubject?.(first);
+    const loadSubjects = () => {
+      fetch('/api/subjects')
+        .then(r => r.json())
+        .then(d => {
+          if (d.subjects && d.subjects.length > 0) {
+            setSubjects(d.subjects);
+            if (!externalSelectedSubject && !d.subjects.some((s: SubjectItem) => s.name === selectedSubject)) {
+              const first = d.subjects[0].name;
+              setSelectedSubject(first);
+              onSelectSubject?.(first);
+            }
           }
-        }
-      })
-      .catch(err => console.error('Failed to load subjects:', err));
+        })
+        .catch(err => console.error('Failed to load subjects:', err));
+    };
+    loadSubjects();
+    window.addEventListener('subjects-updated', loadSubjects);
+    window.addEventListener('focus', loadSubjects);
+    return () => {
+      window.removeEventListener('subjects-updated', loadSubjects);
+      window.removeEventListener('focus', loadSubjects);
+    };
   }, []);
 
   const fetchJourney = async (subj: string) => {
@@ -163,6 +336,15 @@ export default function LearningJourneyCard({
       const data = await res.json();
       if (data.journey) {
         setJourney(data.journey);
+        const chaps: Chapter[] = data.journey.chapters || data.journey.progressionTopics || [];
+        const active =
+          chaps.find((c) => c.isUnlocked && !c.isMastered) || chaps[chaps.length - 1];
+        if (active) {
+          onActiveChapterResolved?.(subj, {
+            chapterName: active.chapterName || active.topicName || `${subj} Core Concepts`,
+            chapterOrder: active.chapterOrder || 1,
+          });
+        }
       }
     } catch (err) {
       console.error(err);
@@ -180,10 +362,14 @@ export default function LearningJourneyCard({
     };
 
     window.addEventListener('learning-progress-updated', handleProgressUpdate);
+    window.addEventListener('study-reward-earned', handleProgressUpdate);
+    window.addEventListener('notebook-entry-created', handleProgressUpdate);
     window.addEventListener('focus', handleProgressUpdate);
     window.addEventListener('popstate', handleProgressUpdate);
     return () => {
       window.removeEventListener('learning-progress-updated', handleProgressUpdate);
+      window.removeEventListener('study-reward-earned', handleProgressUpdate);
+      window.removeEventListener('notebook-entry-created', handleProgressUpdate);
       window.removeEventListener('focus', handleProgressUpdate);
       window.removeEventListener('popstate', handleProgressUpdate);
     };
@@ -247,17 +433,17 @@ export default function LearningJourneyCard({
       {/* Header Label */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b-2 border-stone-100">
         <div className="flex items-center gap-2">
-          <span className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#166534] flex items-center justify-center font-bold text-xs border border-[#86EFAC]">
-            <BookOpen className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
+          <span className={`w-8 h-8 rounded-xl ${currentAccent.iconBoxBg} ${currentAccent.badgeText} flex items-center justify-center font-bold text-xs border ${currentAccent.iconBoxBorder}`}>
+            <BookOpen className={`w-4 h-4 ${currentAccent.iconText}`} aria-hidden="true" />
           </span>
           <div>
-            <span className="text-xs font-heading font-black uppercase tracking-wider text-[#15803D] block">
+            <span className={`text-xs font-heading font-black uppercase tracking-wider ${currentAccent.activeText} block`}>
               Learning Journey Engine
             </span>
             <span className="text-xs font-sans text-[#4B5563]">UNIFIED STUDENT PROGRESSION EXPERIENCE</span>
           </div>
         </div>
-        <span className="text-xs font-heading font-extrabold bg-[#DCFCE7] text-[#166534] border-2 border-[#86EFAC] px-3.5 py-1 rounded-xl tabular-nums">
+        <span className={`text-xs font-heading font-extrabold ${currentAccent.badgeBg} ${currentAccent.badgeText} border-2 ${currentAccent.badgeBorder} px-3.5 py-1 rounded-xl tabular-nums`}>
           Level {level} &bull; {levelTitle}
         </span>
       </div>
@@ -328,10 +514,10 @@ export default function LearningJourneyCard({
                 const accuracyPct = Math.round((chapter.demonstratedAccuracy || 0) * 100);
 
                 if (chapter.isMastered) {
-                  nodeStyle = 'bg-[#15803D] text-white border-[#14532D] shadow-md ring-2 ring-[#86EFAC]/40';
+                  nodeStyle = `${currentAccent.nodeMasteredBg} text-white ${currentAccent.nodeMasteredBorder} shadow-md ring-2 ${currentAccent.nodeMasteredRing}`;
                   icon = <Check className="w-6 h-6 stroke-[3] text-white" aria-hidden="true" />;
                   statusBadge = (
-                    <span className="text-[10px] font-heading font-black text-[#15803D] bg-[#DCFCE7] border border-[#86EFAC] px-2 py-0.5 rounded-full inline-flex items-center gap-1 mt-0.5">
+                    <span className={`text-[10px] font-heading font-black ${currentAccent.nodeMasteredBadge} border px-2 py-0.5 rounded-full inline-flex items-center gap-1 mt-0.5`}>
                       ✓ Mastered ({accuracyPct}%)
                     </span>
                   );
@@ -339,13 +525,9 @@ export default function LearningJourneyCard({
                   const isProficient = accuracyPct >= 60;
                   nodeStyle = `bg-white ${currentAccent.activeText} ${currentAccent.activeNodeBorder} ring-4 ${currentAccent.activeRing} shadow-lg animate-pulse`;
                   icon = <Unlock className={`w-6 h-6 ${currentAccent.iconText}`} aria-hidden="true" />;
-                  statusBadge = isProficient ? (
-                    <span className="text-[10px] font-heading font-bold text-[#2563EB] bg-[#DBEAFE] border border-[#93C5FD] px-2 py-0.5 rounded-full inline-block mt-0.5">
-                      Proficient ({accuracyPct}%)
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-heading font-bold text-[#D97706] bg-[#FEF3C7] border border-[#FDE68A] px-2 py-0.5 rounded-full inline-block mt-0.5">
-                      In Progress ({accuracyPct}%)
+                  statusBadge = (
+                    <span className={`text-[10px] font-heading font-bold ${currentAccent.badgeText} ${currentAccent.badgeBg} border ${currentAccent.badgeBorder} px-2 py-0.5 rounded-full inline-block mt-0.5`}>
+                      {isProficient ? `Proficient (${accuracyPct}%)` : `In Progress (${accuracyPct}%)`}
                     </span>
                   );
                 }
@@ -389,7 +571,7 @@ export default function LearningJourneyCard({
             <div className="flex items-center justify-between mb-2">
               <div>
                 <span className="text-xs font-heading font-extrabold uppercase tracking-wider text-[#4B5563] block">
-                  Total Student XP (All Subjects)
+                  {selectedSubject} XP
                 </span>
                 <span className="text-2xl font-heading font-black text-[#1F2937] tabular-nums">
                   {currentXp} XP
@@ -402,7 +584,7 @@ export default function LearningJourneyCard({
 
             <div className="w-full bg-[#E5E7EB] h-3 rounded-full overflow-hidden mb-2.5">
               <div
-                className="bg-[#FBBF24] h-full rounded-full transition-all duration-500"
+                className={`${currentAccent.progressBarBg} h-full rounded-full transition-all duration-500`}
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
@@ -411,7 +593,7 @@ export default function LearningJourneyCard({
               <span>
                 {journey.currentPath?.chapterName || `${selectedSubject} Pathway`} — Chapter {journey.currentPath?.currentChapter || 3} of {journey.currentPath?.totalChapters || 5}
               </span>
-              <span className="text-[#15803D] font-heading font-bold">
+              <span className={`${currentAccent.activeText} font-heading font-bold`}>
                 {journey.currentPath?.topicName || 'Core Concept'}
               </span>
             </div>
@@ -421,7 +603,7 @@ export default function LearningJourneyCard({
           <div className="bg-white border-2 border-stone-200/90 rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-heading font-black uppercase tracking-wider text-[#1F2937] flex items-center gap-1.5">
-                <Target className="w-4 h-4 text-[#15803D]" aria-hidden="true" />
+                <Target className={`w-4 h-4 ${currentAccent.iconText}`} aria-hidden="true" />
                 Today&apos;s Quests
               </h4>
               <span className="text-xs text-[#4B5563]">Short, achievable missions</span>
@@ -433,7 +615,7 @@ export default function LearningJourneyCard({
                   key={quest.id}
                   className={`p-3.5 rounded-xl border-2 transition flex items-center justify-between gap-3 ${
                     quest.isCompleted
-                      ? 'bg-[#DCFCE7]/60 border-[#86EFAC] text-[#166534]'
+                      ? `${currentAccent.questDoneBg} ${currentAccent.questDoneBorder} ${currentAccent.questDoneText}`
                       : 'bg-white border-stone-200 text-[#1F2937]'
                   }`}
                 >
@@ -441,13 +623,13 @@ export default function LearningJourneyCard({
                     <span className="text-xs font-heading font-black text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] px-2.5 py-0.5 rounded-lg tabular-nums">
                       +{quest.xpReward} XP
                     </span>
-                    <span className={`text-xs font-medium ${quest.isCompleted ? 'text-[#166534] font-semibold' : 'text-[#1F2937]'}`}>
+                    <span className={`text-xs font-medium ${quest.isCompleted ? `${currentAccent.questDoneText} font-semibold` : 'text-[#1F2937]'}`}>
                       {quest.title}
                     </span>
                   </div>
 
                   {quest.isCompleted ? (
-                    <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0" aria-hidden="true" />
+                    <CheckCircle2 className={`w-5 h-5 ${currentAccent.iconText} shrink-0`} aria-hidden="true" />
                   ) : (
                     <Circle className="w-5 h-5 text-stone-300 shrink-0" aria-hidden="true" />
                   )}
@@ -546,8 +728,8 @@ export default function LearningJourneyCard({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-stone-500 font-medium">Mastery Threshold:</span>
-                <span className="font-heading font-extrabold text-[#15803D]">
-                  &ge; 80% (min 2 attempts)
+                <span className={`font-heading font-extrabold ${currentAccent.activeText}`}>
+                  &ge; 80% quiz accuracy
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -571,7 +753,7 @@ export default function LearningJourneyCard({
                     setSelectedChapterModal(null);
                     onStartSession?.(selectedSubject, chap);
                   }}
-                  className="w-full py-3 px-5 rounded-2xl font-heading font-black text-xs sm:text-sm text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5"
+                  className={`w-full py-3 px-5 rounded-2xl font-heading font-black text-xs sm:text-sm text-white ${currentAccent.buttonBg} ${currentAccent.buttonHover} border-b-4 ${currentAccent.buttonBorder} shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5`}
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Start Guided Study Session &rarr;</span>

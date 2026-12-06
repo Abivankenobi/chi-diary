@@ -10,6 +10,7 @@ interface SessionSummary {
   stars: number;
   currentStreak: number;
   chapterMastered: boolean;
+  accuracyPercent?: number;
   unlockedNextChapter?: string | null;
   durationMinutes: number;
 }
@@ -49,7 +50,7 @@ export default function SessionDoneCard({
         {/* XP Earned */}
         <div className="text-center space-y-1">
           <span className="text-[10px] uppercase font-heading font-black tracking-wider text-[#4B5563] block">
-            Session XP
+            {summary.subject} XP
           </span>
           <div className="text-xl sm:text-2xl font-heading font-black text-[#15803D] tabular-nums">
             +{summary.totalXp}
@@ -83,7 +84,7 @@ export default function SessionDoneCard({
       </div>
 
       {/* Chapter Mastery Announcement */}
-      {summary.chapterMastered && (
+      {summary.chapterMastered ? (
         <div className="bg-[#DCFCE7] border-2 border-[#86EFAC] rounded-2xl p-4 text-left flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0 mt-0.5">
             <CheckCircle2 className="w-6 h-6 stroke-[3]" />
@@ -101,6 +102,15 @@ export default function SessionDoneCard({
               )}
             </p>
           </div>
+        </div>
+      ) : summary.accuracyPercent !== undefined && (
+        <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 text-left text-xs text-amber-900">
+          <span className="font-heading font-black uppercase tracking-wider block mb-1">
+            Chapter Progress: {summary.accuracyPercent}% Accuracy
+          </span>
+          <p className="font-medium leading-relaxed">
+            Reach &ge; 80% quiz accuracy on <strong className="font-bold">{summary.chapterName}</strong> to master this chapter and unlock the next one.
+          </p>
         </div>
       )}
 

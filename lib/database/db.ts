@@ -91,6 +91,7 @@ function initTables(db: Database.Database) {
       id TEXT PRIMARY KEY,
       userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       characterId TEXT NOT NULL,
+      subject TEXT,
       createdAt TEXT NOT NULL,
       updatedAt TEXT NOT NULL
     );
@@ -184,6 +185,7 @@ function initTables(db: Database.Database) {
       lastStudyDate TEXT,
       level INTEGER NOT NULL DEFAULT 2,
       levelTitle TEXT NOT NULL DEFAULT 'Focus Explorer',
+      subjectXp TEXT DEFAULT '{}',
       updatedAt TEXT NOT NULL
     );
 
@@ -191,6 +193,7 @@ function initTables(db: Database.Database) {
       id TEXT PRIMARY KEY,
       userId TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       eventType TEXT NOT NULL,
+      subject TEXT,
       duringStudyHours INTEGER NOT NULL DEFAULT 0,
       starsEarned INTEGER NOT NULL DEFAULT 0,
       scoreEarned INTEGER NOT NULL DEFAULT 0,
@@ -244,6 +247,18 @@ function initTables(db: Database.Database) {
   for (const col of columnsToAdd) {
     try {
       db.exec(`ALTER TABLE users ADD COLUMN ${col.name} ${col.def}`);
+    } catch {
+      // Column already exists
+    }
+  }
+
+  for (const sql of [
+    "ALTER TABLE gamification_profiles ADD COLUMN subjectXp TEXT DEFAULT '{}'",
+    'ALTER TABLE study_events ADD COLUMN subject TEXT',
+    'ALTER TABLE conversations ADD COLUMN subject TEXT',
+  ]) {
+    try {
+      db.exec(sql);
     } catch {
       // Column already exists
     }

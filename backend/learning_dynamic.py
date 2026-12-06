@@ -445,16 +445,20 @@ def _last_activity(db, user_id: str) -> Optional[datetime]:
     return max(parsed) if parsed else None
 
 
-def build_daily_quests(db, user_id: str, today_str: str, now: str) -> List[Dict[str, Any]]:
-    """Personalised quests for today. questTypes match the existing completion hooks:
+def build_daily_quests(db, user_id: str, today_str: str, now: str,
+                       subject: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Personalised quests for today, scoped per subject when `subject` is provided.
+    questTypes match the existing completion hooks:
     explain_concept (notebook save), source_knowledge_check (correct quiz),
     revise_concepts (correct quiz in the same subject), focus_sprint (15+ min notebook session).
     """
     today = datetime.strptime(today_str, "%Y-%m-%d").date()
+    clean_subj = " ".join((subject or "").split())
 
-    def quest(title: str, quest_type: str, xp: int, subject: str = "All") -> Dict[str, Any]:
+    def quest(title: str, quest_type: str, xp: int, q_subject: str = "All") -> Dict[str, Any]:
+        scope_key = (q_subject or "all").strip().lower()
         return {
-            "id": f"q-{hashlib.sha1(f'{user_id}|{today_str}|{quest_type}'.encode()).hexdigest()[:20]}",
+            "id": f"q-{hashlib.sha1(f'{user_id}|{today_str}|{scope_key}|{quest_type}'.encode()).hexdigest()[:20]}",
             "userId": user_id,
             "title": title[:255],
             "questType": quest_type,
@@ -462,7 +466,7 @@ def build_daily_quests(db, user_id: str, today_str: str, now: str) -> List[Dict[
             "targetCount": 1,
             "currentProgress": 0,
             "isCompleted": False,
-            "subject": subject or "All",
+            "subject": q_subject or "All",
             "assignedDate": today_str,
             "createdAt": now,
             "completedAt": None,
@@ -470,10 +474,17 @@ def build_daily_quests(db, user_id: str, today_str: str, now: str) -> List[Dict[
 
     quests: List[Dict[str, Any]] = []
 
-    # Chapter the student is working on: most recently touched unlocked, unmastered chapter.
-    active_ch = db.query(Chapter).filter(
+    # Active chapter for this subject (or most recently touched unlocked, unmastered chapter overall).
+    ch_query = db.query(Chapter).filter(
         Chapter.userId == user_id, Chapter.isUnlocked == True, Chapter.isMastered == False  # noqa: E712
-    ).order_by(Chapter.updatedAt.desc(), Chapter.chapterOrder.asc()).first()
+    )
+    if clean_subj:
+        ch_query = ch_query.filter(func.lower(Chapter.subject) == clean_subj.lower()).order_by(
+            Chapter.chapterOrder.asc(), Chapter.updatedAt.desc()
+        )
+    else:
+        ch_query = ch_query.order_by(Chapter.updatedAt.desc(), Chapter.chapterOrder.asc())
+    active_ch = ch_query.first()
 
     if active_ch:
         quests.append(quest(f"Finish a companion lesson on {active_ch.chapterName} and save your notes",
@@ -481,17 +492,23 @@ def build_daily_quests(db, user_id: str, today_str: str, now: str) -> List[Dict[
         quests.append(quest(f"Pass the source knowledge check for {active_ch.chapterName}",
                             "source_knowledge_check", 40, active_ch.subject))
     else:
-        quests.append(quest("Explain one concept in your own words", "explain_concept", 25))
-        quests.append(quest("Complete a source-linked knowledge check", "source_knowledge_check", 40))
+        target_label = clean_subj or "All"
+        quests.append(quest(f"Explain one {clean_subj or 'study'} concept in your own words".replace("  ", " "),
+                            "explain_concept", 25, target_label))
+        quests.append(quest(f"Complete a source-linked knowledge check{f' in {clean_subj}' if clean_subj else ''}",
+                            "source_knowledge_check", 40, target_label))
 
-    # A quiz answered wrongly in the last 3 days -> revise that topic.
+    # A quiz answered wrongly in the last 3 days (for this subject when scoped) -> revise that topic.
     recent_cutoff = (today - timedelta(days=3)).strftime("%Y-%m-%d")
-    missed = db.query(SourceQuiz).filter(
+    missed_query = db.query(SourceQuiz).filter(
         SourceQuiz.userId == user_id,
-        SourceQuiz.status == "SUBMITTED",
+        SourceQuiz.status.in_(["SUBMITTED", "ATTEMPTED"]),
         SourceQuiz.isCorrect == False,  # noqa: E712
         SourceQuiz.answeredAt >= recent_cutoff,
-    ).order_by(SourceQuiz.answeredAt.desc()).first()
+    )
+    if clean_subj:
+        missed_query = missed_query.filter(func.lower(SourceQuiz.subject) == clean_subj.lower())
+    missed = missed_query.order_by(SourceQuiz.answeredAt.desc()).first()
     if missed:
         quests.append(quest(f"Revise the {missed.topic} question you missed, then retry a check",
                             "revise_concepts", 20, missed.subject))
@@ -499,6 +516,6 @@ def build_daily_quests(db, user_id: str, today_str: str, now: str) -> List[Dict[
     # Two or more days without study (or never studied) -> a short restart sprint.
     last = _last_activity(db, user_id)
     if last is None or (today - last.date()).days >= 2:
-        quests.append(quest("Do a 15-minute focus sprint and save your notes", "focus_sprint", 15))
+        quests.append(quest("Do a 15-minute focus sprint and save your notes", "focus_sprint", 15, "All"))
 
     return quests

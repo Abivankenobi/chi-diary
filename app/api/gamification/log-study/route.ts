@@ -2,12 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/auth';
 import { getDb } from '@/lib/database/db';
 import { calculateLevel } from '@/lib/gamification';
+import { proxyToBackend } from '@/lib/backendProxy';
 import crypto from 'crypto';
 
 export async function POST(req: NextRequest) {
+  const rawBody = await req.text();
+  const proxied = await proxyToBackend(req, rawBody);
+  if (proxied) return proxied;
+
   const user = await getCurrentUser();
   const targetUserId = user.role === 'teen' ? user.id : 'teen-1';
-  const { eventType, details, minutesSpent } = await req.json();
+  const { eventType, details, minutesSpent } = JSON.parse(rawBody || '{}');
 
   const db = getDb();
   const now = new Date().toISOString();
