@@ -133,6 +133,7 @@ function TeenPortalInner() {
             />
             <ChatPanel
               characterId={characterId}
+              selectedSubject={selectedSubject}
               diaryContext={notebookContextForChat}
               onClearDiaryContext={() => setNotebookContextForChat(undefined)}
             />

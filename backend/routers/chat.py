@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, Dict, Any
 import uuid
 from backend.auth_util import get_current_user
 from backend.database import SessionLocal
@@ -15,6 +15,7 @@ class ChatMessageRequest(BaseModel):
     message: str
     conversationId: Optional[str] = None
     characterId: Optional[str] = 'moss'
+    lessonContext: Optional[Dict[str, Any]] = None
 
 @router.get("")
 def get_chat_history(request: Request, conversationId: Optional[str] = None):
@@ -88,7 +89,8 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
         user['id'],
         conv_id,
         req.message.strip(),
-        req.characterId or 'moss'
+        req.characterId or 'moss',
+        lesson_context=req.lessonContext,
     )
 
     bot_msg_id = f"msg-{uuid.uuid4()}"

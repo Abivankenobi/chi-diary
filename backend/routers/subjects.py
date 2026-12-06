@@ -7,6 +7,7 @@ from backend.database import SessionLocal
 from backend.models_orm import User, StudySubject
 from backend.utils import now_iso
 from backend.learning_dynamic import ensure_chapters_for_subject
+from backend.rag import sync_textbook_subject_names
 
 router = APIRouter(prefix="/api/subjects", tags=["subjects"])
 
@@ -80,6 +81,8 @@ def update_subjects(req: UpdateSubjectsRequest, request: Request, background_tas
                 db.add(new_sub)
 
         db.commit()
+
+        sync_textbook_subject_names(target_user_id, [s.model_dump() for s in req.subjects])
 
         # Build a chapter pathway for each subject that does not have one yet (no-op for existing ones)
         for subj in req.subjects:

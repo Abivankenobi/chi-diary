@@ -16,6 +16,7 @@ from backend.learning_dynamic import (
     ensure_chapters_for_subject, build_daily_quests, compute_weekly_consistency,
     format_lesson_transcript, parse_llm_json,
 )
+from backend.rag import format_textbook_context, retrieve_textbook_chunks
 
 # Unified 5-chapter progression curriculum across all 6 core subjects
 DEFAULT_SUBJECT_CHAPTERS = {
@@ -505,7 +506,25 @@ def generate_source_quiz(topic: str, subject: str = "Mathematics", user_id: str 
     Raises QuizGenerationError if no valid quiz could be produced (no canned fallback).
     """
     transcript = format_lesson_transcript(chat_history)
+    textbook_block = ""
+    try:
+        query_text = f"{topic} {transcript[-600:] if transcript else ''}".strip()
+        rag = retrieve_textbook_chunks(user_id, subject, query_text, top_k=4)
+        if rag.get("hasTextbook") and rag.get("chunks"):
+            doc = rag["document"]
+            ctx = format_textbook_context(rag["chunks"], doc["fileName"], max_chars=3600)
+            textbook_block = (
+                f"\nAUTHORITATIVE TEXTBOOK EXCERPTS (from '{doc['fileName']}'):\n<<<\n{ctx}\n>>>\n"
+                f"STRICT GROUNDING RULE: Base the omitted detail, quiz question, all 4 options, explanation, "
+                f"and 3-layer hints STRICTLY on the textbook excerpts above (never pull outside facts). "
+                f"Set sourceReference to '{doc['fileName']}, Page X' matching the actual excerpt page.\n"
+            )
+    except Exception as exc:
+        print(f"[SourceQuiz] Textbook lookup error for '{topic}': {exc}")
+
     prompt = f"Subject: {subject}\nTopic: {topic}\n"
+    if textbook_block:
+        prompt += textbook_block
     if transcript:
         prompt += (
             "\nLesson transcript between the student and their tutor:\n<<<\n"

@@ -7,6 +7,7 @@ from backend.characters import CHARACTERS
 from backend.llm.mentor import generate_mentor_explanation
 from backend.llm.provider import call_llm
 from backend.policy.versioning import get_active_policies
+from backend.rag import format_textbook_context, retrieve_textbook_chunks
 from backend.utils import now_iso
 
 def check_policy_violation(user_text: str, policy: Dict[str, Any]) -> Tuple[bool, str]:
@@ -120,7 +121,8 @@ def process_teen_message_with_enforcement(
     user_id: str,
     conversation_id: str,
     user_message: str,
-    character_id: str = 'moss'
+    character_id: str = 'moss',
+    lesson_context: Dict[str, Any] = None
 ) -> EnforcementResult:
     active_policies = get_active_policies()
     character = CHARACTERS.get(character_id, CHARACTERS['moss'])
@@ -174,9 +176,43 @@ def process_teen_message_with_enforcement(
         for pv in active_policies
     )
 
+    lesson_subject = (lesson_context or {}).get('subject')
+    lesson_chapter = (lesson_context or {}).get('chapterName')
+    lesson_instructions = ""
+    if lesson_chapter:
+        lesson_instructions = (
+            f"\n\nActive Study Session Lesson:\n"
+            f"You are actively teaching \"{lesson_chapter}\" in {lesson_subject or 'their current subject'}.\n"
+            f"- Act as an encouraging Socratic tutor and step-by-step teacher.\n"
+            f"- Ask reflective guiding questions to build student intuition."
+        )
+
+    textbook_instructions = ""
+    if lesson_subject:
+        try:
+            rag = retrieve_textbook_chunks(
+                user_id=user_id,
+                subject_name=lesson_subject,
+                query=f"{lesson_chapter or ''} {user_message}".strip(),
+                top_k=5,
+            )
+            if rag.get("hasTextbook") and rag.get("chunks"):
+                doc = rag["document"]
+                ctx = format_textbook_context(rag["chunks"], doc["fileName"], max_chars=4500)
+                textbook_instructions = (
+                    f"\n\nAUTHORITATIVE TEXTBOOK SOURCE ('{doc['fileName']}'):\n<<<\n{ctx}\n>>>\n\n"
+                    f"STRICT TEXTBOOK GROUNDING RULES:\n"
+                    f"- Teach ONLY using concepts, definitions, formulas, and examples from the uploaded textbook excerpts above.\n"
+                    f"- Do NOT pull outside facts from the internet or general knowledge beyond these excerpts.\n"
+                    f"- Cite page numbers naturally (e.g., \"(Page 4)\") so the student can verify in their textbook.\n"
+                    f"- If the student asks about something not covered in these excerpts, state clearly that it was not found in the retrieved pages of '{doc['fileName']}' and guide them using what IS in the textbook."
+                )
+        except Exception as rag_err:
+            print(f"[RAG] Textbook retrieval skipped ({rag_err})")
+
     system_prompt = f"""{character['systemPromptFragment']}
 
-You are conversing with a teenager inside their private AI diary.
+You are conversing with a teenager inside their private AI diary.{lesson_instructions}{textbook_instructions}
 Active Family Policies:
 {policy_instructions or 'No custom parental policies active.'}
 

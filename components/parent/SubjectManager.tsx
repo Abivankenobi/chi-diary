@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Layers, Save, CheckCircle2, Target } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Layers, Save, CheckCircle2, Target, FileUp, FileText, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import Button from '@/components/ui/Button';
 
 interface Subject {
@@ -10,6 +10,15 @@ interface Subject {
   name: string;
   targetGoal: string;
   color: string;
+}
+
+interface TextbookDoc {
+  id: string;
+  subjectNumber: number;
+  subjectName: string;
+  fileName: string;
+  pageCount: number;
+  chunkCount: number;
 }
 
 const COLOR_OPTIONS = [
@@ -23,13 +32,35 @@ const COLOR_OPTIONS = [
 
 export default function SubjectManager() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [textbooksBySlot, setTextbooksBySlot] = useState<Record<number, TextbookDoc>>({});
+  const [uploadingSlot, setUploadingSlot] = useState<number | null>(null);
+  const [uploadErrors, setUploadErrors] = useState<Record<number, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const fileInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   useEffect(() => {
     loadSubjects();
+    loadTextbooks();
   }, []);
+
+  const loadTextbooks = async () => {
+    try {
+      const res = await fetch('/api/textbooks?userId=teen-1');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.documents)) {
+        const mapped: Record<number, TextbookDoc> = {};
+        for (const doc of data.documents) {
+          mapped[doc.subjectNumber] = doc;
+        }
+        setTextbooksBySlot(mapped);
+      }
+    } catch (err) {
+      console.error('Failed to load textbooks:', err);
+    }
+  };
 
   const loadSubjects = async () => {
     try {
@@ -74,6 +105,7 @@ export default function SubjectManager() {
       const data = await res.json();
       if (data.success) {
         setSubjects(data.subjects);
+        loadTextbooks();
         setSaveMsg('All 6 study subjects saved successfully!');
         setTimeout(() => setSaveMsg(null), 3500);
       }
@@ -81,6 +113,78 @@ export default function SubjectManager() {
       setSaveMsg('Failed to save subjects');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleUploadPdf = async (subj: Subject, file: File | null) => {
+    if (!file) return;
+    const slot = subj.subjectNumber;
+    setUploadingSlot(slot);
+    setUploadErrors((prev) => {
+      const copy = { ...prev };
+      delete copy[slot];
+      return copy;
+    });
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('subjectNumber', String(slot));
+      formData.append('subjectName', subj.name.trim() || `Subject ${slot}`);
+      formData.append('targetGoal', subj.targetGoal.trim());
+      formData.append('userId', 'teen-1');
+
+      const res = await fetch('/api/textbooks/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.document) {
+        throw new Error(data.detail || data.error || 'Failed to index textbook PDF');
+      }
+      setTextbooksBySlot((prev) => ({ ...prev, [slot]: data.document }));
+      setSaveMsg(`Indexed "${data.document.fileName}" (${data.document.pageCount} pages) for ${subj.name} & updated learning tree!`);
+      setTimeout(() => setSaveMsg(null), 4500);
+    } catch (err: any) {
+      setUploadErrors((prev) => ({
+        ...prev,
+        [slot]: err?.message || 'PDF upload failed',
+      }));
+    } finally {
+      setUploadingSlot(null);
+      if (fileInputRefs.current[slot]) {
+        fileInputRefs.current[slot]!.value = '';
+      }
+    }
+  };
+
+  const handleRemovePdf = async (slot: number, doc: TextbookDoc) => {
+    setUploadingSlot(slot);
+    setUploadErrors((prev) => {
+      const copy = { ...prev };
+      delete copy[slot];
+      return copy;
+    });
+    try {
+      const res = await fetch(`/api/textbooks/${encodeURIComponent(doc.id)}?userId=teen-1`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || 'Failed to remove PDF');
+      }
+      setTextbooksBySlot((prev) => {
+        const copy = { ...prev };
+        delete copy[slot];
+        return copy;
+      });
+    } catch (err: any) {
+      setUploadErrors((prev) => ({
+        ...prev,
+        [slot]: err?.message || 'Could not remove textbook PDF',
+      }));
+    } finally {
+      setUploadingSlot(null);
     }
   };
 
@@ -185,6 +289,99 @@ export default function SubjectManager() {
                       className="w-full text-xs font-medium text-stone-800 bg-stone-50 border-2 border-stone-200 rounded-xl px-3.5 py-2 focus:border-[#15803D] focus:ring-1 focus:ring-[#15803D] resize-none min-h-[64px]"
                     />
                   </div>
+
+                  {/* Authoritative Textbook PDF (RAG) */}
+                  {(() => {
+                    const slot = subj.subjectNumber;
+                    const doc = textbooksBySlot[slot];
+                    const isBusy = uploadingSlot === slot;
+                    const slotError = uploadErrors[slot];
+
+                    return (
+                      <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-heading font-bold text-stone-700 flex items-center gap-1.5">
+                            <FileText className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
+                            Authoritative Textbook (PDF RAG)
+                          </span>
+                          {doc && (
+                            <span className="text-[10px] font-heading font-black text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] px-2 py-0.5 rounded-full">
+                              RAG Active
+                            </span>
+                          )}
+                        </div>
+
+                        <input
+                          ref={(el) => { fileInputRefs.current[slot] = el; }}
+                          id={`subject-pdf-${idx}`}
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          aria-label={`Upload textbook PDF for Subject ${slot}`}
+                          className="hidden"
+                          onChange={(e) => handleUploadPdf(subj, e.target.files?.[0] || null)}
+                        />
+
+                        {isBusy ? (
+                          <div className="flex items-center gap-2 text-xs font-heading font-bold text-[#15803D] py-1.5">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                            <span>Indexing PDF &amp; updating learning tree...</span>
+                          </div>
+                        ) : doc ? (
+                          <div className="space-y-2">
+                            <div className="bg-white border border-stone-200 rounded-lg px-2.5 py-2 flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-xs font-heading font-bold text-stone-900 truncate" title={doc.fileName}>
+                                  {doc.fileName}
+                                </p>
+                                <p className="text-[11px] text-stone-500 font-medium">
+                                  {doc.pageCount} {doc.pageCount === 1 ? 'page' : 'pages'} &bull; {doc.chunkCount} chunks
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => fileInputRefs.current[slot]?.click()}
+                                  className="text-[11px] font-heading font-bold text-stone-700 bg-stone-100 hover:bg-stone-200 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                >
+                                  Replace
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePdf(slot, doc)}
+                                  title="Remove textbook PDF"
+                                  aria-label={`Remove textbook PDF for Subject ${slot}`}
+                                  className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <button
+                              type="button"
+                              onClick={() => fileInputRefs.current[slot]?.click()}
+                              className="w-full py-2 px-3 rounded-xl border-2 border-dashed border-stone-300 hover:border-[#15803D] hover:bg-[#DCFCE7]/40 text-xs font-heading font-bold text-stone-700 flex items-center justify-center gap-2 transition-colors cursor-pointer min-h-[40px]"
+                            >
+                              <FileUp className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
+                              <span>Upload Textbook PDF</span>
+                            </button>
+                            <p className="text-[10px] text-stone-500 leading-snug">
+                              Optional: tutor, chapters &amp; quizzes teach strictly from this textbook.
+                            </p>
+                          </div>
+                        )}
+
+                        {slotError && (
+                          <p className="text-[11px] font-semibold text-rose-700 flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{slotError}</span>
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="pt-3 mt-2 border-t border-stone-100 text-[11px] font-medium text-stone-500 flex items-center gap-1.5">

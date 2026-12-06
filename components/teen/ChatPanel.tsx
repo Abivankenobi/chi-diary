@@ -8,6 +8,7 @@ import { useCompanionChat } from './CompanionChatContext';
 
 interface Props {
   characterId: string;
+  selectedSubject?: string;
   diaryContext?: string;
   onClearDiaryContext?: () => void;
 }
@@ -18,7 +19,7 @@ const AVATAR_RINGS: Record<string, string> = {
   pip: 'ring-4 ring-[#0EA5E9]/40 border-[#0284C7]',
 };
 
-export default function ChatPanel({ characterId, diaryContext, onClearDiaryContext }: Props) {
+export default function ChatPanel({ characterId, selectedSubject, diaryContext, onClearDiaryContext }: Props) {
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -51,7 +52,10 @@ export default function ChatPanel({ characterId, diaryContext, onClearDiaryConte
     if (!textToSend) setInputText('');
     if (diaryContext && onClearDiaryContext) onClearDiaryContext();
 
-    await sendMessage(text, { source: 'chat_page' });
+    await sendMessage(text, {
+      source: 'chat_page',
+      lessonContext: selectedSubject ? { subject: selectedSubject } : undefined,
+    });
   };
 
   return (

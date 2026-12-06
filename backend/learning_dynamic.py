@@ -23,6 +23,11 @@ from backend.llm.provider import call_llm
 from backend.models_orm import (
     Chapter, NotebookEntry, SourceQuiz, StudyEvent, StudySubject, User,
 )
+from backend.rag import (
+    format_textbook_context,
+    get_curriculum_overview_chunks,
+    retrieve_textbook_chunks,
+)
 from backend.utils import now_iso
 
 CHAPTERS_PER_SUBJECT = 5
@@ -147,12 +152,31 @@ def _clean_chapters(raw_chapters: Any) -> List[Dict[str, Any]]:
 
 
 def generate_curriculum_for_subject(subject_name: str, target_goal: str = "",
-                                    grade_level: str = "high school") -> List[Dict[str, Any]]:
-    """Ask the LLM for a sequential chapter list. Never raises."""
+                                    grade_level: str = "high school",
+                                    user_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Ask the LLM for a sequential chapter list grounded in any uploaded textbook. Never raises."""
+    textbook_block = ""
+    if user_id:
+        try:
+            overview = get_curriculum_overview_chunks(user_id, subject_name)
+            if overview.get("hasTextbook") and overview.get("chunks"):
+                doc = overview["document"]
+                ctx = format_textbook_context(overview["chunks"], doc["fileName"], max_chars=7500)
+                textbook_block = (
+                    f"\n\nAUTHORITATIVE TEXTBOOK SOURCE ('{doc['fileName']}', {doc['pageCount']} pages):\n"
+                    f"<<<\n{ctx}\n>>>\n\n"
+                    "STRICT GROUNDING RULE: Design the 5-chapter pathway ONLY from the topics, structure, "
+                    "and terminology present in the textbook excerpts above, shaped by the parent's study goal. "
+                    "Do NOT invent topics outside this textbook."
+                )
+        except Exception as exc:
+            print(f"[Curriculum] Textbook lookup error for '{subject_name}': {exc}")
+
     prompt = (
         f"Subject: {subject_name}\n"
         f"Student level: {grade_level}\n"
-        f"Parent's study goal: {target_goal or 'not specified'}\n"
+        f"Parent's study goal: {target_goal or 'not specified'}"
+        f"{textbook_block}\n\n"
         "Design the 5-chapter curriculum. Respond with JSON only."
     )
     try:
@@ -183,11 +207,13 @@ def _existing_subject_name(db, user_id: str, subject: str) -> Optional[str]:
 
 
 def ensure_chapters_for_subject(user_id: str, subject_name: str,
-                                target_goal: Optional[str] = None) -> str:
+                                target_goal: Optional[str] = None,
+                                force_refresh: bool = False) -> str:
     """Make sure `subject_name` has a chapter pathway for this student.
 
     Returns the subject name as stored on the chapters (existing casing wins).
-    Generates and saves a new pathway when none exists. Safe to call concurrently.
+    Generates and saves a new pathway when none exists (or replaces it when force_refresh=True).
+    Safe to call concurrently.
     """
     name = " ".join((subject_name or "").split())
     if not name:
@@ -195,7 +221,7 @@ def ensure_chapters_for_subject(user_id: str, subject_name: str,
 
     with SessionLocal() as db:
         existing = _existing_subject_name(db, user_id, name)
-        if existing:
+        if existing and not force_refresh:
             return existing
         if target_goal is None:
             subj = db.query(StudySubject).filter(
@@ -207,20 +233,29 @@ def ensure_chapters_for_subject(user_id: str, subject_name: str,
         grade_level = (student.gradeLevel if student and student.gradeLevel else "high school")
 
     # LLM call happens outside any open DB session.
-    chapters = generate_curriculum_for_subject(name, target_goal or "", grade_level)
+    chapters = generate_curriculum_for_subject(name, target_goal or "", grade_level, user_id=user_id)
 
     now = now_iso()
     with SessionLocal() as db:
         existing = _existing_subject_name(db, user_id, name)
-        if existing:
+        if existing and not force_refresh:
             return existing
+        target_subject = existing or name
+        if force_refresh:
+            db.query(Chapter).filter(
+                Chapter.userId == user_id,
+                func.lower(Chapter.subject) == name.lower(),
+            ).delete(synchronize_session=False)
+            db.flush()
+            target_subject = name
+
         prev_id = None
         for ch in chapters:
-            ch_id = _chapter_id(user_id, name, ch["chapterOrder"])
+            ch_id = _chapter_id(user_id, target_subject, ch["chapterOrder"])
             db.add(Chapter(
                 id=ch_id,
                 userId=user_id,
-                subject=name,
+                subject=target_subject,
                 chapterName=ch["chapterName"],
                 chapterOrder=ch["chapterOrder"],
                 prerequisiteChapterId=prev_id,
@@ -240,7 +275,7 @@ def ensure_chapters_for_subject(user_id: str, subject_name: str,
             # Another request generated this pathway at the same moment.
             db.rollback()
             return _existing_subject_name(db, user_id, name) or name
-    return name
+    return target_subject
 
 
 # --------------------------------------------------------------------------
@@ -280,6 +315,15 @@ Output valid JSON only: {"questions": ["...", "...", "...", "..."]}
 _chip_cache: Dict[tuple, List[str]] = {}
 
 
+def invalidate_chip_cache(subject: Optional[str] = None) -> None:
+    if not subject:
+        _chip_cache.clear()
+        return
+    target = subject.strip().lower()
+    for k in [k for k in _chip_cache if k[0] == target]:
+        _chip_cache.pop(k, None)
+
+
 def fallback_lesson_chips(chapter_name: str) -> List[str]:
     return [
         f"Can you walk me through a worked example of {chapter_name}?",
@@ -306,9 +350,24 @@ def generate_lesson_chips(subject: str, chapter_name: str, user_id: Optional[str
             if ch:
                 description = ch.description or ""
 
+    textbook_block = ""
+    if user_id:
+        try:
+            rag = retrieve_textbook_chunks(user_id, subject, f"{chapter_name} {description}", top_k=3)
+            if rag.get("hasTextbook") and rag.get("chunks"):
+                doc = rag["document"]
+                ctx = format_textbook_context(rag["chunks"], doc["fileName"], max_chars=2500)
+                textbook_block = (
+                    f"\nAuthoritative textbook excerpts ('{doc['fileName']}'):\n<<<\n{ctx}\n>>>\n"
+                    "Ground all 4 questions strictly in concepts present in these textbook excerpts.\n"
+                )
+        except Exception as exc:
+            print(f"[LessonChips] Textbook lookup error for '{chapter_name}': {exc}")
+
     prompt = (
         f"Subject: {subject}\nChapter: {chapter_name}\n"
         f"Chapter summary: {description or 'not given'}\n"
+        f"{textbook_block}"
         "Respond with JSON only."
     )
     try:

@@ -69,8 +69,12 @@ export async function POST(req: NextRequest) {
 
   // Ask the backend to build a chapter pathway for any subject that doesn't have one yet.
   // Fire-and-forget: the learning tree also generates on first view, this just removes the wait.
-  const toPrepare = ((subjects || []) as { name?: string; targetGoal?: string }[])
-    .map((s) => ({ name: (s.name || '').trim(), targetGoal: (s.targetGoal || '').trim() }))
+  const toPrepare = ((subjects || []) as { subjectNumber?: number; name?: string; targetGoal?: string }[])
+    .map((s) => ({
+      subjectNumber: s.subjectNumber,
+      name: (s.name || '').trim(),
+      targetGoal: (s.targetGoal || '').trim(),
+    }))
     .filter((s) => s.name);
   if (toPrepare.length > 0) {
     const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:8000';

@@ -12,7 +12,7 @@ load_dotenv()
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.database import init_db, check_db_health
-from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification, subjects, notebook, learning_journey, scaffold, parent_jailbreaks
+from backend.routers import auth, character, diary, chat, policies, validation, settings, benchmark, gamification, subjects, notebook, learning_journey, scaffold, parent_jailbreaks, textbooks
 
 app = FastAPI(
     title="LearnQuest Backend",
@@ -47,6 +47,7 @@ app.include_router(gamification.router)
 app.include_router(learning_journey.router)
 app.include_router(scaffold.router)
 app.include_router(parent_jailbreaks.router)
+app.include_router(textbooks.router)
 
 @app.get("/health")
 @app.get("/api/health")

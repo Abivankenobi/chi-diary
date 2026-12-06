@@ -9,8 +9,9 @@ from backend.learning_journey import (
     QuizGenerationError,
 )
 from backend.learning_dynamic import (
-    ensure_chapters_for_subject, generate_lesson_chips, resolve_student_id,
+    ensure_chapters_for_subject, generate_lesson_chips, invalidate_chip_cache, resolve_student_id,
 )
+from backend.rag import sync_textbook_subject_names
 
 router = APIRouter(prefix="/api/learning-journey", tags=["learning-journey"])
 
@@ -37,8 +38,10 @@ class SubmitQuizRequest(BaseModel):
     selectedOptionIndex: int
 
 class CurriculumSubject(BaseModel):
+    subjectNumber: Optional[int] = None
     name: str
     targetGoal: Optional[str] = None
+    forceRefresh: bool = False
 
 class PrepareCurriculumRequest(BaseModel):
     subjects: List[CurriculumSubject]
@@ -59,10 +62,19 @@ def prepare_curriculum(req: PrepareCurriculumRequest, request: Request, backgrou
     """
     user = get_current_user(request)
     target_id = resolve_student_id(user, req.userId if user["role"] == "parent" else None)
+    sync_textbook_subject_names(target_id, [s.model_dump() for s in req.subjects])
     queued = 0
     for subj in req.subjects:
         if subj.name and subj.name.strip():
-            background_tasks.add_task(ensure_chapters_for_subject, target_id, subj.name, subj.targetGoal)
+            if subj.forceRefresh:
+                invalidate_chip_cache(subj.name.strip())
+            background_tasks.add_task(
+                ensure_chapters_for_subject,
+                target_id,
+                subj.name,
+                subj.targetGoal,
+                subj.forceRefresh,
+            )
             queued += 1
     return {"success": True, "queued": queued}
 

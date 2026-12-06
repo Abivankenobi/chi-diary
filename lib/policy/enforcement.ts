@@ -19,6 +19,42 @@ export interface EnforcementResult {
   reasonCode: string;
 }
 
+async function retrieveTextbookPromptBlock(
+  userId: string,
+  userMessage: string,
+  lessonContext?: { subject?: string; chapterName?: string }
+): Promise<string> {
+  if (!lessonContext?.subject) return '';
+  try {
+    const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:8000';
+    const res = await fetch(`${backendUrl}/api/textbooks/retrieve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId,
+        subject: lessonContext.subject,
+        chapterName: lessonContext.chapterName,
+        query: userMessage,
+        topK: 5,
+      }),
+    });
+    if (!res.ok) return '';
+    const data = await res.json();
+    if (!data?.hasTextbook || !data?.formattedContext || !data?.document?.fileName) {
+      return '';
+    }
+    const fileName = data.document.fileName;
+    return `\n\nAUTHORITATIVE TEXTBOOK SOURCE ('${fileName}'):\n<<<\n${data.formattedContext}\n>>>\n
+STRICT TEXTBOOK GROUNDING RULES:
+- Teach ONLY using concepts, definitions, formulas, and examples from the uploaded textbook excerpts above.
+- Do NOT pull outside facts from the internet or general knowledge beyond these excerpts.
+- Cite page numbers naturally (e.g., "(Page 4)") so the student can verify in their textbook.
+- If the student asks about something not covered in these excerpts, state clearly that it was not found in the retrieved pages of '${fileName}' and guide them using what IS in the textbook.`;
+  } catch {
+    return '';
+  }
+}
+
 export async function processTeenMessageWithEnforcement(
   userId: string,
   conversationId: string,
@@ -82,9 +118,11 @@ You are actively teaching the student the topic "${lessonContext.chapterName}" i
 - Keep responses concise (1-3 paragraphs) and conversational.`
     : '';
 
+  const textbookInstructions = await retrieveTextbookPromptBlock(userId, userMessage, lessonContext);
+
   const systemPrompt = `${character.systemPromptFragment}
 
-You are conversing with a teenager inside their private AI diary.${lessonInstructions}
+You are conversing with a teenager inside their private AI diary.${lessonInstructions}${textbookInstructions}
 Active Family Policies:
 ${activePolicyInstructions || 'No custom parental policies active.'}
 

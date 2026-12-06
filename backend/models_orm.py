@@ -53,6 +53,7 @@ class User(Base):
     learning_quests: Mapped[List["LearningQuest"]] = relationship("LearningQuest", back_populates="user", cascade="all, delete-orphan")
     learning_achievements: Mapped[List["LearningAchievement"]] = relationship("LearningAchievement", back_populates="user", cascade="all, delete-orphan")
     chapters: Mapped[List["Chapter"]] = relationship("Chapter", back_populates="user", cascade="all, delete-orphan")
+    textbook_documents: Mapped[List["TextbookDocument"]] = relationship("TextbookDocument", back_populates="user", cascade="all, delete-orphan")
     topic_masteries: Mapped[List["TopicMastery"]] = relationship("TopicMastery", back_populates="user", cascade="all, delete-orphan")
     source_quizzes: Mapped[List["SourceQuiz"]] = relationship("SourceQuiz", back_populates="user", cascade="all, delete-orphan")
     prompt_impressions: Mapped[List["PromptImpression"]] = relationship("PromptImpression", back_populates="user", cascade="all, delete-orphan")
@@ -673,6 +674,69 @@ class Chapter(Base):
             "updatedAt": self.updatedAt,
             "totalChapters": 5,
             "topicName": self.chapterName,
+        }
+
+class TextbookDocument(Base):
+    __tablename__ = "textbook_documents"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    userId: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subjectNumber: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    subjectName: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    fileName: Mapped[str] = mapped_column(String(255), nullable=False)
+    pageCount: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    chunkCount: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    totalChars: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    createdAt: Mapped[str] = mapped_column(String(64), nullable=False)
+    updatedAt: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    user: Mapped[User] = relationship("User", back_populates="textbook_documents")
+    chunks: Mapped[List["TextbookChunk"]] = relationship("TextbookChunk", back_populates="document", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("idx_textbook_docs_user_subj", "userId", "subjectNumber"),
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "userId": self.userId,
+            "subjectNumber": self.subjectNumber,
+            "subjectName": self.subjectName,
+            "fileName": self.fileName,
+            "pageCount": self.pageCount,
+            "chunkCount": self.chunkCount,
+            "totalChars": self.totalChars,
+            "createdAt": self.createdAt,
+            "updatedAt": self.updatedAt,
+        }
+
+class TextbookChunk(Base):
+    __tablename__ = "textbook_chunks"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    documentId: Mapped[str] = mapped_column(String(64), ForeignKey("textbook_documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    userId: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subjectName: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    pageNumber: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    chunkIndex: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    document: Mapped[TextbookDocument] = relationship("TextbookDocument", back_populates="chunks")
+
+    __table_args__ = (
+        Index("idx_textbook_chunks_doc_idx", "documentId", "chunkIndex"),
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "documentId": self.documentId,
+            "userId": self.userId,
+            "subjectName": self.subjectName,
+            "pageNumber": self.pageNumber,
+            "chunkIndex": self.chunkIndex,
+            "content": self.content,
         }
 
 class ProgressionTopic(Base):
