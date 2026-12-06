@@ -38,7 +38,8 @@ export function ParentAnchorRail({ currentSection, onSectionChange }: Props) {
               key={sec.id}
               type="button"
               onClick={() => onSectionChange(sec.id)}
-              className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl font-heading font-bold text-sm transition-all duration-100 ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-2xl font-heading font-bold text-sm transition-all duration-100 cursor-pointer ${
                 isActive
                   ? 'bg-[#FEF3C7] text-[#92400E] border-2 border-[#D97706] shadow-xs'
                   : 'text-[#4B5563] hover:text-[#1F2937] hover:bg-stone-100 border-2 border-transparent'
@@ -76,7 +77,8 @@ export function ParentMobileNav({ currentSection, onSectionChange }: Props) {
               key={sec.id}
               type="button"
               onClick={() => onSectionChange(sec.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-heading font-bold text-xs transition-all ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-heading font-bold text-xs transition-all cursor-pointer ${
                 isActive
                   ? 'bg-[#FEF3C7] text-[#92400E] border-2 border-[#D97706]'
                   : 'bg-stone-100 text-[#4B5563] hover:text-[#1F2937] border-2 border-transparent'

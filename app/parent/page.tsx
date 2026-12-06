@@ -25,6 +25,14 @@ export default function ParentDashboard() {
   useEffect(() => {
     loadPolicies();
     loadConfig();
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const sec = (params.get('section') || params.get('tab') || window.location.hash.replace('#', '')) as ParentSection;
+      if (['policies', 'study-hours', 'subjects'].includes(sec)) {
+        setCurrentSection(sec);
+      }
+    }
   }, []);
 
   const loadPolicies = async () => {
@@ -72,9 +80,11 @@ export default function ParentDashboard() {
 
   const handleSectionSelect = (section: ParentSection) => {
     setCurrentSection(section);
-    const element = document.getElementById(section);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('section', section);
+      window.history.replaceState({}, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -190,7 +200,7 @@ export default function ParentDashboard() {
           )}
 
           {/* SECTION 1: POLICIES & SAFETY */}
-          <div id="policies" className="space-y-8 scroll-mt-20">
+          <div id="policies" className={currentSection === 'policies' ? 'block space-y-8' : 'hidden'}>
             {/* Red Team Jailbreak Vulnerability Cards & Policy Mitigation Prompts */}
             <JailbreakReportCard />
 
@@ -329,12 +339,12 @@ export default function ParentDashboard() {
           </div>
 
           {/* SECTION 2: MANDATED STUDY HOURS */}
-          <div id="study-hours" className="scroll-mt-20">
+          <div id="study-hours" className={currentSection === 'study-hours' ? 'block' : 'hidden'}>
             <StudyHoursManager />
           </div>
 
           {/* SECTION 3: ACADEMIC SUBJECTS */}
-          <div id="subjects" className="scroll-mt-20">
+          <div id="subjects" className={currentSection === 'subjects' ? 'block' : 'hidden'}>
             <SubjectManager />
           </div>
         </main>
