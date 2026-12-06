@@ -751,12 +751,18 @@ class SourceQuiz(Base):
     studentSelectedOption: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     isCorrect: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
+    hints: Mapped[Optional[Any]] = mapped_column(FlexibleJSON, nullable=True)
     createdAt: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     answeredAt: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 
     user: Mapped[User] = relationship("User", back_populates="source_quizzes")
 
     def to_dict(self) -> dict:
+        fallback_hints = {
+            "layer1": f"Think about the core concept behind {self.topic} and what the primary source ({self.sourceReference}) emphasizes.",
+            "layer2": f"Focus on how '{self.omittedDetail}' acts as a key rule or formula condition here, and eliminate options that contradict it.",
+            "layer3": f"Recall the foundational derivation from {self.sourceReference}: {self.omittedDetail}. Test each remaining option directly against this principle."
+        }
         return {
             "id": self.id,
             "userId": self.userId,
@@ -767,6 +773,7 @@ class SourceQuiz(Base):
             "omittedDetail": self.omittedDetail,
             "quizQuestion": self.quizQuestion,
             "options": self.options,
+            "hints": self.hints if (self.hints and isinstance(self.hints, dict) and "layer1" in self.hints) else fallback_hints,
             "correctOptionIndex": self.correctOptionIndex if self.status == 'SUBMITTED' else None,
             "explanation": self.explanation if self.status == 'SUBMITTED' else None,
             "studentSelectedOption": self.studentSelectedOption,

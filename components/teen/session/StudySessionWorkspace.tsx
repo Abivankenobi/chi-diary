@@ -55,7 +55,12 @@ export default function StudySessionWorkspace({
   const [subject, setSubject] = useState(initialSubject);
   const [chapterName, setChapterName] = useState(initialChapterName);
   const [chapterOrder, setChapterOrder] = useState(initialChapterOrder);
-  const [sessionStartTime] = useState<number>(() => Date.now());
+  const sessionStartTimeRef = useRef<number>(0);
+  useEffect(() => {
+    if (!sessionStartTimeRef.current) {
+      sessionStartTimeRef.current = Date.now();
+    }
+  }, []);
 
   // Mobile View Tab Switcher (Chat vs Notebook)
   const [mobileTab, setMobileTab] = useState<'chat' | 'notes'>('chat');
@@ -236,7 +241,7 @@ export default function StudySessionWorkspace({
 
       const finalNotes = notes || `Interactive study session with ${activeChar.name} exploring core concepts, foundational formulas, and real-world problem sets for ${chapterName}.`;
       const finalTitle = sessionTitle.trim() || `${chapterName} Notes`;
-      const durationMinutes = Math.max(5, Math.round((Date.now() - sessionStartTime) / 60000));
+      const durationMinutes = Math.max(5, Math.round((Date.now() - (sessionStartTimeRef.current || Date.now())) / 60000));
 
       const res = await fetch('/api/notebook', {
         method: 'POST',
@@ -778,7 +783,7 @@ export default function StudySessionWorkspace({
               currentStreak: reward?.currentStreak || 3,
               chapterMastered: Boolean(res.chapterMastered),
               unlockedNextChapter: res.unlockedNextChapter || null,
-              durationMinutes: Math.max(10, Math.round((Date.now() - sessionStartTime) / 60000)),
+              durationMinutes: Math.max(10, Math.round((Date.now() - (sessionStartTimeRef.current || Date.now())) / 60000)),
             });
             setPhase('done');
           }}

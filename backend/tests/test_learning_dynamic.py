@@ -215,3 +215,71 @@ def test_correct_quiz_completes_revise_quest():
     with SessionLocal() as db:
         q = db.query(LearningQuest).filter_by(userId=user_id, questType="revise_concepts", assignedDate=today).first()
         assert q is not None and q.isCompleted
+
+
+def test_quiz_includes_3_layer_hints(monkeypatch):
+    quiz = {
+        "topic": "Newton's Laws", "sourceReference": "Physics 101, Ch 2",
+        "omittedDetail": "Normal force in non-inertial frames",
+        "quizQuestion": "How does the scale reading change in an accelerating elevator?",
+        "options": ["Increases", "Decreases", "Zero", "Depends on acceleration"],
+        "correctOptionIndex": 3, "explanation": "F_net = N - mg = ma.",
+        "hints": {
+            "layer1": "Think about whether the elevator is accelerating upward or downward.",
+            "layer2": "Write down Newton's second law for the vertical forces acting on the person.",
+            "layer3": "N = m(g + a). Notice how the direction and sign of acceleration determine N."
+        }
+    }
+    monkeypatch.setattr(lj, "call_llm", _fake_llm(json.dumps(quiz)))
+    res = lj.generate_source_quiz("Newton's Laws", "Physics", TEEN)
+
+    assert "hints" in res
+    assert res["hints"]["layer1"] == "Think about whether the elevator is accelerating upward or downward."
+    assert res["hints"]["layer2"] == "Write down Newton's second law for the vertical forces acting on the person."
+    assert res["hints"]["layer3"] == "N = m(g + a). Notice how the direction and sign of acceleration determine N."
+
+
+def test_quiz_retry_flow_hides_answer_until_correct():
+    user_id = _make_user()
+    ld.ensure_chapters_for_subject(user_id, "Biology")
+    quiz_id = f"sq-{uuid.uuid4()}"
+    with SessionLocal() as db:
+        db.add(SourceQuiz(
+            id=quiz_id, userId=user_id, subject="Biology", topic="Cellular Respiration",
+            sourceReference="Campbell Biology, Ch 9", omittedDetail="Yield of ATP per NADH",
+            quizQuestion="How many ATPs are generated per NADH in the electron transport chain?",
+            options=["1", "2.5", "4", "10"],
+            hints={
+                "layer1": "Think about the proton gradient formed across the inner mitochondrial membrane.",
+                "layer2": "Each NADH pumps approximately 10 protons into the intermembrane space.",
+                "layer3": "It takes 4 protons to synthesize and export 1 ATP (10 / 4 = 2.5)."
+            },
+            correctOptionIndex=1, explanation="1 NADH yields approx 2.5 ATP.",
+            status="PENDING", createdAt=now_iso(),
+        ))
+        db.commit()
+
+    # Attempt 1: Wrong answer (index 0)
+    res1 = lj.submit_source_quiz(quiz_id, 0, user_id)
+    assert res1["isCorrect"] is False
+    assert res1["correctOptionIndex"] is None
+    assert res1["explanation"] is None
+    assert res1["earnedXp"] == 0
+
+    with SessionLocal() as db:
+        sq = db.get(SourceQuiz, quiz_id)
+        assert sq.status == "ATTEMPTED"
+        assert sq.isCorrect is False
+
+    # Attempt 2: Correct answer (index 1)
+    res2 = lj.submit_source_quiz(quiz_id, 1, user_id)
+    assert res2["isCorrect"] is True
+    assert res2["correctOptionIndex"] == 1
+    assert "2.5 ATP" in res2["explanation"]
+    assert res2["earnedXp"] == 40
+
+    with SessionLocal() as db:
+        sq = db.get(SourceQuiz, quiz_id)
+        assert sq.status == "SUBMITTED"
+        assert sq.isCorrect is True
+

@@ -41,22 +41,37 @@ _resolved_database_url: Optional[str] = None
 
 from pathlib import Path
 
-def _migrate_sqlite_schema(eng):
-    """Safely apply missing column migrations to SQLite databases."""
+def _migrate_schema(eng):
+    """Safely apply missing column migrations to SQLite and PostgreSQL databases."""
+    is_sqlite = str(eng.url).startswith("sqlite")
     with eng.connect() as conn:
         try:
-            result = conn.execute(text("PRAGMA table_info(gamification_profiles)")).fetchall()
-            col_names = {row[1] for row in result}
-            if col_names:
-                if "learningSpeed" not in col_names:
-                    conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN learningSpeed TEXT NOT NULL DEFAULT 'moderate'"))
-                if "adaptivePacing" not in col_names:
-                    conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN adaptivePacing TEXT"))
-                if "weeklyConsistency" not in col_names:
-                    conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN weeklyConsistency TEXT"))
+            if is_sqlite:
+                result = conn.execute(text("PRAGMA table_info(gamification_profiles)")).fetchall()
+                col_names = {row[1] for row in result}
+                if col_names:
+                    if "learningSpeed" not in col_names:
+                        conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN learningSpeed TEXT NOT NULL DEFAULT 'moderate'"))
+                    if "adaptivePacing" not in col_names:
+                        conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN adaptivePacing TEXT"))
+                    if "weeklyConsistency" not in col_names:
+                        conn.execute(text("ALTER TABLE gamification_profiles ADD COLUMN weeklyConsistency TEXT"))
+                    conn.commit()
+                
+                sq_result = conn.execute(text("PRAGMA table_info(source_quizzes)")).fetchall()
+                sq_cols = {row[1] for row in sq_result}
+                if sq_cols and "hints" not in sq_cols:
+                    conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN hints TEXT"))
+                    conn.commit()
+            else:
+                # PostgreSQL
+                conn.execute(text('ALTER TABLE gamification_profiles ADD COLUMN IF NOT EXISTS "learningSpeed" VARCHAR(32) NOT NULL DEFAULT \'moderate\''))
+                conn.execute(text('ALTER TABLE gamification_profiles ADD COLUMN IF NOT EXISTS "adaptivePacing" JSONB'))
+                conn.execute(text('ALTER TABLE gamification_profiles ADD COLUMN IF NOT EXISTS "weeklyConsistency" JSONB'))
+                conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS hints JSONB'))
                 conn.commit()
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[Migration] Auto-migration error: {e}")
 
 def get_database_url() -> str:
     global _resolved_database_url
@@ -204,8 +219,7 @@ DEFAULT_SUBJECTS = [
 
 def init_db():
     """Create all tables and seed default users, subjects, policies, and settings."""
-    if str(engine.url).startswith("sqlite"):
-        _migrate_sqlite_schema(engine)
+    _migrate_schema(engine)
     Base.metadata.create_all(bind=engine)
     with db_session() as session:
         seed_defaults(session)

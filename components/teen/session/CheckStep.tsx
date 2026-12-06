@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { BookOpen, CheckCircle2, XCircle, ArrowRight, RefreshCw, BookmarkCheck, AlertCircle } from 'lucide-react';
+import QuizHintLadder, { QuizHints } from './QuizHintLadder';
 
 interface SourceQuizData {
   id: string;
@@ -10,6 +11,7 @@ interface SourceQuizData {
   omittedDetail: string;
   quizQuestion: string;
   options: string[];
+  hints?: QuizHints;
   correctOptionIndex?: number;
   explanation?: string;
   status: string;
@@ -39,6 +41,11 @@ export default function CheckStep({
   const [result, setResult] = useState<any>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  // Progressive Hint & Retry State
+  const [attemptsCount, setAttemptsCount] = useState<number>(0);
+  const [wrongIndices, setWrongIndices] = useState<number[]>([]);
+  const [retryFeedback, setRetryFeedback] = useState<string | null>(null);
+
   const [quiz, setQuiz] = useState<SourceQuizData | null>(null);
 
   const loadQuiz = async () => {
@@ -46,6 +53,9 @@ export default function CheckStep({
     setResult(null);
     setSelectedIdx(null);
     setLoadError(null);
+    setAttemptsCount(0);
+    setWrongIndices([]);
+    setRetryFeedback(null);
     try {
       let res: Response;
       if (chapterName && conversationHistory && conversationHistory.length > 0) {
@@ -87,8 +97,9 @@ export default function CheckStep({
   }, [subject, chapterName]);
 
   const handleSubmit = async () => {
-    if (selectedIdx === null || !quiz) return;
+    if (selectedIdx === null || !quiz || result?.isCorrect) return;
     setSubmitting(true);
+    setRetryFeedback(null);
     try {
       const res = await fetch(`/api/learning-journey/source-quiz/${quiz.id}/submit`, {
         method: 'POST',
@@ -97,9 +108,19 @@ export default function CheckStep({
       });
       const data = await res.json();
       if (data.result) {
-        setResult(data.result);
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('learning-progress-updated', { detail: data.result }));
+        setAttemptsCount((prev) => prev + 1);
+        if (data.result.isCorrect) {
+          setResult(data.result);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('learning-progress-updated', { detail: data.result }));
+          }
+        } else {
+          // Record wrong selection and prompt next hint / next attempt
+          setWrongIndices((prev) => (prev.includes(selectedIdx) ? prev : [...prev, selectedIdx]));
+          setRetryFeedback(
+            data.result.message ||
+              'Not quite! Check the next unlocked hint above and select another option.'
+          );
         }
       }
     } catch (err) {
@@ -207,38 +228,69 @@ export default function CheckStep({
           {quiz.quizQuestion}
         </h4>
 
+        {/* In-Quiz 3-Layer Progressive Hint Ladder */}
+        <QuizHintLadder
+          hints={quiz.hints}
+          attemptsCount={attemptsCount}
+          isCorrect={Boolean(result && result.isCorrect)}
+        />
+
+        {/* If wrong attempt occurred, show friendly feedback with attempt count */}
+        {retryFeedback && !result?.isCorrect && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-200 text-amber-900 flex items-center justify-between gap-2 text-xs font-heading font-bold animate-in fade-in duration-200 shadow-2xs">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>{retryFeedback}</span>
+            </div>
+            <span className="text-[11px] text-amber-800 bg-amber-200/70 px-2.5 py-0.5 rounded-full font-bold shrink-0">
+              Attempt {attemptsCount}
+            </span>
+          </div>
+        )}
+
         {/* 4 Choices */}
         <div className="grid grid-cols-1 gap-3">
           {quiz.options.map((opt, idx) => {
             const isSelected = selectedIdx === idx;
-            const isCorrect = isSubmitted && result.correctOptionIndex === idx;
-            const isWrong = isSubmitted && isSelected && !result.isCorrect;
+            const isVerified = Boolean(result && result.isCorrect);
+            const isWrongChoice = wrongIndices.includes(idx);
+            const isCorrectChoice = isVerified && result.correctOptionIndex === idx;
 
             let cardStyle = 'border-stone-200 hover:border-stone-300 bg-stone-50/50';
-            if (isSubmitted) {
-              if (isCorrect) {
+            if (isVerified) {
+              if (isCorrectChoice) {
                 cardStyle = 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534] ring-2 ring-[#86EFAC]/40';
-              } else if (isWrong) {
-                cardStyle = 'border-rose-300 bg-rose-50 text-rose-900';
+              } else if (isWrongChoice) {
+                cardStyle = 'border-rose-200 bg-rose-50/60 text-rose-800 opacity-60';
               } else {
                 cardStyle = 'border-stone-200 opacity-50 bg-stone-50';
               }
+            } else if (isWrongChoice) {
+              cardStyle = 'border-rose-300 bg-rose-50 text-rose-900 ring-1 ring-rose-200';
             } else if (isSelected) {
               cardStyle = 'border-[#2563EB] bg-[#EFF6FF] text-[#1E40AF] ring-2 ring-[#93C5FD]/40';
             }
 
+            const canClick = !isVerified && !isWrongChoice;
+
             return (
               <div
                 key={idx}
-                onClick={() => !isSubmitted && setSelectedIdx(idx)}
+                onClick={() => canClick && setSelectedIdx(idx)}
                 className={`p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${
-                  !isSubmitted ? 'cursor-pointer hover:bg-stone-50' : 'cursor-default'
+                  canClick ? 'cursor-pointer hover:bg-stone-50' : 'cursor-default'
                 } ${cardStyle}`}
               >
                 <div className="flex items-center gap-3">
                   <span
                     className={`w-7 h-7 rounded-xl flex items-center justify-center font-heading font-black text-xs shrink-0 ${
-                      isSelected ? 'bg-[#2563EB] text-white' : 'bg-white border border-stone-200 text-stone-600'
+                      isCorrectChoice
+                        ? 'bg-[#15803D] text-white'
+                        : isWrongChoice
+                        ? 'bg-rose-500 text-white'
+                        : isSelected
+                        ? 'bg-[#2563EB] text-white'
+                        : 'bg-white border border-stone-200 text-stone-600'
                     }`}
                   >
                     {String.fromCharCode(65 + idx)}
@@ -246,10 +298,10 @@ export default function CheckStep({
                   <span className="text-xs sm:text-sm font-medium leading-relaxed">{opt}</span>
                 </div>
 
-                {isSubmitted && isCorrect && (
+                {isVerified && isCorrectChoice && (
                   <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0" />
                 )}
-                {isSubmitted && isWrong && (
+                {isWrongChoice && (
                   <XCircle className="w-5 h-5 text-rose-500 shrink-0" />
                 )}
               </div>
@@ -258,28 +310,13 @@ export default function CheckStep({
         </div>
       </div>
 
-      {/* Submitted Result / Feedback Sheet */}
-      {isSubmitted && (
-        <div
-          className={`p-5 rounded-2xl border-2 space-y-3 animate-in fade-in duration-200 ${
-            result.isCorrect
-              ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534]'
-              : 'bg-[#FEF3C7] border-[#FDE68A] text-[#92400E]'
-          }`}
-        >
+      {/* Verified Result / Feedback Sheet */}
+      {result && result.isCorrect && (
+        <div className="p-5 rounded-2xl border-2 space-y-3 bg-[#DCFCE7] border-[#86EFAC] text-[#166534] animate-in fade-in duration-200 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-heading font-black uppercase tracking-wider flex items-center gap-1.5">
-              {result.isCorrect ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
-                  Verified Correctly (+{result.earnedXp || 40} XP)
-                </>
-              ) : (
-                <>
-                  <AlertCircle className="w-4 h-4 text-[#D97706]" />
-                  Review Your Source Reference
-                </>
-              )}
+              <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
+              Verified Correctly (+{result.earnedXp || 40} XP)
             </span>
             {result.chapterMastered && (
               <span className="bg-[#15803D] text-white text-[11px] font-heading font-black px-2.5 py-0.5 rounded-full">
@@ -291,47 +328,36 @@ export default function CheckStep({
           <p className="text-xs leading-relaxed font-medium">
             {quiz.explanation || result.explanation || 'Consult the cited chapter reference to review the foundational concept.'}
           </p>
-
-          {!result.isCorrect && (
-            <div className="pt-2 flex items-center justify-end">
-              <button
-                type="button"
-                onClick={loadQuiz}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-heading font-black bg-white border border-[#FDE68A] text-[#92400E] hover:bg-[#FEF3C7] shadow-2xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Try Another Source Question</span>
-              </button>
-            </div>
-          )}
         </div>
       )}
 
       {/* Bottom Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-stone-100">
         <div className="text-xs text-stone-500">
-          {!isSubmitted ? (
+          {!result?.isCorrect ? (
             <span className="flex items-center gap-1.5 font-medium text-amber-700">
               <AlertCircle className="w-4 h-4 text-amber-500" />
-              Wrap-up is locked until an answer is submitted.
+              {attemptsCount > 0
+                ? `Attempt ${attemptsCount} submitted. Select an option to try again.`
+                : 'Wrap-up is locked until an answer is verified.'}
             </span>
           ) : (
             <span className="flex items-center gap-1.5 font-heading font-bold text-[#15803D]">
               <CheckCircle2 className="w-4 h-4" />
-              Check submitted! You may now proceed to Wrap-up.
+              Check verified! You may now proceed to Wrap-up.
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-3 self-end sm:self-auto">
-          {!isSubmitted ? (
+          {!result?.isCorrect ? (
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={selectedIdx === null || submitting}
+              disabled={selectedIdx === null || wrongIndices.includes(selectedIdx) || submitting}
               className="px-6 py-3 rounded-2xl text-xs sm:text-sm font-heading font-black text-white bg-[#2563EB] hover:bg-[#1D4ED8] border-b-4 border-[#1E40AF] shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-40 active:translate-y-0.5"
             >
-              <span>{submitting ? 'Verifying...' : 'Submit Answer & Check'}</span>
+              <span>{submitting ? 'Verifying...' : attemptsCount > 0 ? 'Submit Next Attempt' : 'Submit Answer & Check'}</span>
             </button>
           ) : (
             <button

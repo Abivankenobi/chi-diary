@@ -56,7 +56,7 @@ async function start() {
     const pythonCmd = getPythonCommand();
     pythonProc = spawn(pythonCmd, ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1', '--port', '8000', '--reload'], {
       stdio: 'inherit',
-      shell: true,
+      shell: process.platform === 'win32',
     });
 
     pythonProc.on('error', (err) => {
@@ -69,7 +69,7 @@ async function start() {
   const nextCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const nextProc = spawn(nextCmd, ['next', 'dev'], {
     stdio: 'inherit',
-    shell: true,
+    shell: process.platform === 'win32',
   });
 
   let isTerminating = false;

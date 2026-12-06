@@ -428,6 +428,10 @@ Your mission is to enforce true learning by generating a Source Knowledge Check 
 3. Create a 4-option multiple-choice question testing the student on that exact detail. All 4 options
    must be plausible; exactly one is correct.
 4. Provide the correct option index (0 to 3) and a detailed explanation.
+5. Create a 3-layer progressive scaffolding hint system tailored to this exact question:
+   - layer1 (Conceptual Nudge): A subtle clue or guiding thought that directs student intuition WITHOUT revealing formulas or option letters.
+   - layer2 (Guided Strategy): A concrete intermediate step, elimination tip, or principle to narrow down the choices.
+   - layer3 (Deep Walkthrough): A thorough conceptual walkthrough leading directly to why the correct answer holds (without explicitly stating "choose option X").
 
 Output valid JSON only:
 {
@@ -442,7 +446,12 @@ Output valid JSON only:
     "Option D"
   ],
   "correctOptionIndex": 1,
-  "explanation": "Why this answer is correct based on the source"
+  "explanation": "Why this answer is correct based on the source",
+  "hints": {
+    "layer1": "Level 1 Nudge text",
+    "layer2": "Level 2 Guided Strategy text",
+    "layer3": "Level 3 Deep Walkthrough text"
+  }
 }
 """
 
@@ -466,6 +475,25 @@ def _validate_quiz(data: Any) -> Dict[str, Any]:
         raise ValueError("quizQuestion missing")
     data["options"] = [str(o).strip() for o in options]
     data["correctOptionIndex"] = idx
+
+    # Validate and normalize hints
+    raw_hints = data.get("hints")
+    topic = str(data.get("topic", "Topic"))
+    source = str(data.get("sourceReference", "Course Notes"))
+    omitted = str(data.get("omittedDetail", "Key concept"))
+    fallback_hints = {
+        "layer1": f"Think about the core concept behind {topic} and what {source} emphasizes.",
+        "layer2": f"Focus on how '{omitted}' acts as a key rule or formula condition here, and eliminate options that contradict it.",
+        "layer3": f"Recall the foundational derivation from {source}: {omitted}. Test each remaining option directly against this principle."
+    }
+    if isinstance(raw_hints, dict) and all(str(raw_hints.get(k, "")).strip() for k in ("layer1", "layer2", "layer3")):
+        data["hints"] = {
+            "layer1": str(raw_hints["layer1"]).strip(),
+            "layer2": str(raw_hints["layer2"]).strip(),
+            "layer3": str(raw_hints["layer3"]).strip(),
+        }
+    else:
+        data["hints"] = fallback_hints
     return data
 
 
@@ -485,7 +513,7 @@ def generate_source_quiz(topic: str, subject: str = "Mathematics", user_id: str 
             "Write one question that builds on a concept discussed above but targets a detail "
             "the conversation skipped or glossed over. "
         )
-    prompt += "Generate a source-verification quiz with an omitted detail and textbook reference. Respond with JSON only."
+    prompt += "Generate a source-verification quiz with an omitted detail, textbook reference, and 3-layer hints. Respond with JSON only."
 
     data = None
     last_error: Optional[Exception] = None
@@ -517,6 +545,7 @@ def generate_source_quiz(topic: str, subject: str = "Mathematics", user_id: str 
             omittedDetail=data.get("omittedDetail", "Key formula condition"),
             quizQuestion=data.get("quizQuestion", "What is the key condition?"),
             options=data.get("options", []),
+            hints=data.get("hints", {}),
             correctOptionIndex=data.get("correctOptionIndex", 0),
             explanation=data.get("explanation", ""),
             status="PENDING",
@@ -578,52 +607,7 @@ def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -
         is_correct = selected_option_index == sq.correctOptionIndex
         sq.studentSelectedOption = selected_option_index
         sq.isCorrect = is_correct
-        sq.status = "SUBMITTED"
         sq.answeredAt = now
-
-        # Update Gamification Profile XP & Level
-        earned_xp = 40 if is_correct else 10
-        gp = db.query(GamificationProfile).filter_by(userId=user_id).first()
-        if gp:
-            gp.score += earned_xp
-            from backend.gamification import calculate_level
-            lvl, title, _, _ = calculate_level(gp.score)
-            gp.level = lvl
-            gp.levelTitle = title
-            gp.updatedAt = now
-
-        # Update Source Knowledge Check Quest
-        today_str = datetime.now().strftime("%Y-%m-%d")
-        quest = db.query(LearningQuest).filter_by(userId=user_id, questType="source_knowledge_check", assignedDate=today_str).first()
-        if quest and is_correct:
-            quest.currentProgress = 1
-            quest.isCompleted = True
-            quest.completedAt = now
-
-        # A correct answer in the subject of a "revise what you missed" quest completes it
-        if is_correct:
-            revise_quest = db.query(LearningQuest).filter_by(
-                userId=user_id, questType="revise_concepts", assignedDate=today_str, isCompleted=False
-            ).first()
-            if revise_quest and (revise_quest.subject in ("All", None) or revise_quest.subject == sq.subject):
-                revise_quest.currentProgress = 1
-                revise_quest.isCompleted = True
-                revise_quest.completedAt = now
-
-        # Check for Concept Master Achievement
-        if is_correct:
-            ach = db.query(LearningAchievement).filter_by(userId=user_id, badgeKey="concept_master").first()
-            if not ach:
-                db.add(LearningAchievement(
-                    id=f"ach-{uuid.uuid4()}",
-                    userId=user_id,
-                    badgeKey="concept_master",
-                    title="Concept Master",
-                    description="Demonstrated conceptual understanding across source-linked validation quizzes.",
-                    icon="🎓",
-                    demonstratedEvidence=f"Passed source-linked knowledge check on {sq.topic} ({sq.sourceReference}).",
-                    unlockedAt=now
-                ))
 
         # --- UNIFIED CHAPTER PROGRESSION & UPWARD UNLOCKING ENGINE ---
         target_subject = sq.subject or "Mathematics"
@@ -656,15 +640,82 @@ def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -
         if not chapter and subject_chapters:
             chapter = subject_chapters[0]
 
+        # Case 1: Incorrect attempt - record attempt and keep quiz open for retry with hints
+        if not is_correct:
+            if chapter:
+                chapter.totalQuizAttempts += 1
+                if chapter.totalQuizAttempts > 0:
+                    chapter.demonstratedAccuracy = round(chapter.passedAttempts / chapter.totalQuizAttempts, 2)
+                chapter.updatedAt = now
+            sq.status = "ATTEMPTED"
+            db.commit()
+
+            return {
+                "isCorrect": False,
+                "correctOptionIndex": None,
+                "explanation": None,
+                "earnedXp": 0,
+                "sourceReference": sq.sourceReference,
+                "chapterMastered": False,
+                "chapterName": chapter.chapterName if chapter else "",
+                "newAccuracy": chapter.demonstratedAccuracy if chapter else 0.0,
+                "totalAttempts": chapter.totalQuizAttempts if chapter else 1,
+                "passedAttempts": chapter.passedAttempts if chapter else 0,
+                "unlockedNextChapter": None,
+                "nextChapterOrder": None,
+                "message": "Incorrect attempt. Check the next hint below before your next attempt!"
+            }
+
+        # Case 2: Correct answer - finalize quiz, award XP, complete quests and unlock chapter
+        sq.status = "SUBMITTED"
+        earned_xp = 40
+        gp = db.query(GamificationProfile).filter_by(userId=user_id).first()
+        if gp:
+            gp.score += earned_xp
+            from backend.gamification import calculate_level
+            lvl, title, _, _ = calculate_level(gp.score)
+            gp.level = lvl
+            gp.levelTitle = title
+            gp.updatedAt = now
+
+        # Update Source Knowledge Check Quest
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        quest = db.query(LearningQuest).filter_by(userId=user_id, questType="source_knowledge_check", assignedDate=today_str).first()
+        if quest:
+            quest.currentProgress = 1
+            quest.isCompleted = True
+            quest.completedAt = now
+
+        # A correct answer in the subject of a "revise what you missed" quest completes it
+        revise_quest = db.query(LearningQuest).filter_by(
+            userId=user_id, questType="revise_concepts", assignedDate=today_str, isCompleted=False
+        ).first()
+        if revise_quest and (revise_quest.subject in ("All", None) or revise_quest.subject == sq.subject):
+            revise_quest.currentProgress = 1
+            revise_quest.isCompleted = True
+            revise_quest.completedAt = now
+
+        # Check for Concept Master Achievement
+        ach = db.query(LearningAchievement).filter_by(userId=user_id, badgeKey="concept_master").first()
+        if not ach:
+            db.add(LearningAchievement(
+                id=f"ach-{uuid.uuid4()}",
+                userId=user_id,
+                badgeKey="concept_master",
+                title="Concept Master",
+                description="Demonstrated conceptual understanding across source-linked validation quizzes.",
+                icon="🎓",
+                demonstratedEvidence=f"Passed source-linked knowledge check on {sq.topic} ({sq.sourceReference}).",
+                unlockedAt=now
+            ))
+
         chapter_mastered_just_now = False
         unlocked_next_chapter_name = None
         unlocked_next_chapter_order = None
 
         if chapter:
             chapter.totalQuizAttempts += 1
-            if is_correct:
-                chapter.passedAttempts += 1
-
+            chapter.passedAttempts += 1
             if chapter.totalQuizAttempts > 0:
                 chapter.demonstratedAccuracy = round(chapter.passedAttempts / chapter.totalQuizAttempts, 2)
             chapter.updatedAt = now
@@ -695,7 +746,7 @@ def submit_source_quiz(quiz_id: str, selected_option_index: int, user_id: str) -
         db.commit()
 
         return {
-            "isCorrect": is_correct,
+            "isCorrect": True,
             "correctOptionIndex": sq.correctOptionIndex,
             "explanation": sq.explanation,
             "earnedXp": earned_xp,
