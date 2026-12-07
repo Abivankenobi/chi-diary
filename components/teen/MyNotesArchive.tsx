@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { BookOpen, Clock, Star, MessageSquare, Search, Filter, RefreshCw } from 'lucide-react';
+import MarkdownMath from '@/components/shared/MarkdownMath';
 
 interface NotebookEntry {
   id: string;
@@ -247,8 +248,10 @@ export default function MyNotesArchive({ selectedSubject, onDiscussWithCompanion
                   </span>
                   {entry.keyPointers.map((p, pIdx) => (
                     <div key={pIdx} className="flex items-start gap-1.5 text-[#1F2937]">
-                      <span className="text-[#D97706] font-bold">&bull;</span>
-                      <span>{p}</span>
+                      <span className="text-[#D97706] font-bold mt-0.5">&bull;</span>
+                      <div className="min-w-0 flex-1">
+                        <MarkdownMath content={p} variant="assistant" />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -256,9 +259,9 @@ export default function MyNotesArchive({ selectedSubject, onDiscussWithCompanion
 
               {/* Notes Body */}
               {entry.sessionNotes && (
-                <p className="text-xs text-stone-600 leading-relaxed whitespace-pre-line bg-stone-50/60 p-3 rounded-xl border border-stone-200/60 font-sans">
-                  {entry.sessionNotes}
-                </p>
+                <div className="text-xs text-stone-600 leading-relaxed bg-stone-50/60 p-3 rounded-xl border border-stone-200/60 font-sans">
+                  <MarkdownMath content={entry.sessionNotes} variant="assistant" />
+                </div>
               )}
 
               {/* Discuss in Chat CTA */}

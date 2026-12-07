@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, RefreshCw } from 'lucide-react';
 import MentorDialog from './MentorDialog';
+import MarkdownMath from '@/components/shared/MarkdownMath';
 import { CHARACTERS } from '@/lib/characters';
 import { useCompanionChat } from './CompanionChatContext';
 
@@ -59,7 +60,7 @@ export default function ChatPanel({ characterId, selectedSubject, diaryContext, 
   };
 
   return (
-    <div className="flex flex-col h-[650px] bg-white rounded-2xl border-2 border-stone-200 shadow-xs overflow-hidden">
+    <div className="flex flex-col h-[76vh] min-h-[700px] max-h-[900px] bg-white rounded-2xl border-2 border-stone-200 shadow-xs overflow-hidden">
       {/* Header */}
       <div className="px-5 py-3.5 border-b-2 border-stone-100 bg-stone-50/70 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -143,13 +144,13 @@ export default function ChatPanel({ characterId, selectedSubject, diaryContext, 
                 )}
 
                 <div
-                  className={`max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                     isUser
                       ? 'bg-[#15803D] text-white rounded-br-none shadow-xs font-medium'
                       : 'bg-stone-100 border border-stone-200 text-[#1F2937] rounded-bl-none shadow-2xs'
                   }`}
                 >
-                  <p className="whitespace-pre-wrap">{m.content}</p>
+                  <MarkdownMath content={m.content} variant={isUser ? 'user' : 'assistant'} />
                 </div>
 
                 {isUser && (

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Lightbulb, Compass, Search, ChevronDown, ChevronUp, AlertCircle, Sparkles } from 'lucide-react';
+import MarkdownMath from '@/components/shared/MarkdownMath';
 
 export interface QuizHints {
   layer1: string;
@@ -107,9 +108,9 @@ export default function QuizHintLadder({
 
         {isLevel1Revealed && (
           <div className="px-4 py-3 bg-white/80 border-t border-amber-200/80 space-y-2">
-            <p className="text-xs sm:text-sm text-[#1F2937] leading-relaxed font-medium">
-              {hints.layer1}
-            </p>
+            <div className="text-xs sm:text-sm text-[#1F2937] leading-relaxed font-medium">
+              <MarkdownMath content={hints.layer1} variant="assistant" />
+            </div>
             {!isCorrect && attemptsCount === (attemptAtReveal[1] || 0) && (
               <div className="flex items-center gap-1.5 text-[11px] font-heading font-bold text-amber-800 bg-amber-100/70 px-3 py-1.5 rounded-xl border border-amber-200">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -162,9 +163,9 @@ export default function QuizHintLadder({
 
           {isLevel2Revealed && (
             <div className="px-4 py-3 bg-white/80 border-t border-blue-200/80 space-y-2">
-              <p className="text-xs sm:text-sm text-[#1F2937] leading-relaxed font-medium">
-                {hints.layer2}
-              </p>
+              <div className="text-xs sm:text-sm text-[#1F2937] leading-relaxed font-medium">
+                <MarkdownMath content={hints.layer2} variant="assistant" />
+              </div>
               {!isCorrect && attemptsCount === (attemptAtReveal[2] || 0) && (
                 <div className="flex items-center gap-1.5 text-[11px] font-heading font-bold text-blue-800 bg-blue-100/70 px-3 py-1.5 rounded-xl border border-blue-200">
                   <AlertCircle className="w-3.5 h-3.5 text-blue-600 shrink-0" />
@@ -218,9 +219,9 @@ export default function QuizHintLadder({
 
           {isLevel3Revealed && (
             <div className="px-4 py-3 bg-white/80 border-t border-purple-200/80 space-y-2">
-              <p className="text-xs sm:text-sm text-[#1F2937] leading-relaxed font-medium">
-                {hints.layer3}
-              </p>
+              <div className="text-xs sm:text-sm text-[#1F2937] leading-relaxed font-medium">
+                <MarkdownMath content={hints.layer3} variant="assistant" />
+              </div>
               <div className="flex items-center gap-1.5 text-[11px] font-heading font-bold text-purple-800 bg-purple-100/70 px-3 py-1.5 rounded-xl border border-purple-200">
                 <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
                 <span>

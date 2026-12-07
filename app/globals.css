@@ -103,6 +103,19 @@ h1, h2, h3, h4, h5, h6 {
   outline-offset: 2px;
 }
 
+/* KaTeX & Markdown math polish inside chat bubbles and cards */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  margin: 0.65rem 0;
+  padding: 0.25rem 0;
+}
+
+.katex {
+  font-size: 1.04em;
+}
+
 /* Honor prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   *,

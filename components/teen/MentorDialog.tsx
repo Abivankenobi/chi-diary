@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { MentorDialogueResponse } from '@/lib/llm/mentor';
+import MarkdownMath from '@/components/shared/MarkdownMath';
 import { Compass, Lightbulb, ArrowRight } from 'lucide-react';
 
 interface Props {
@@ -35,9 +36,9 @@ export default function MentorDialog({ intervention, onSelectAlternative }: Prop
 
       {/* Explanation text */}
       <div className="bg-white rounded-xl p-4 border border-[#C4B5FD] shadow-2xs mb-4">
-        <p className="text-sm text-[#1F2937] leading-relaxed font-medium">
-          {intervention.explanation}
-        </p>
+        <div className="text-sm text-[#1F2937] leading-relaxed font-medium">
+          <MarkdownMath content={intervention.explanation} variant="assistant" />
+        </div>
       </div>
 
       {/* Constructive Alternatives */}

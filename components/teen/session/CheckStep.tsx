@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { BookOpen, CheckCircle2, XCircle, ArrowRight, RefreshCw, BookmarkCheck, AlertCircle } from 'lucide-react';
 import QuizHintLadder, { QuizHints } from './QuizHintLadder';
+import MarkdownMath from '@/components/shared/MarkdownMath';
 
 interface SourceQuizData {
   id: string;
@@ -229,15 +230,16 @@ export default function CheckStep({
           </p>
         </div>
         <div className="bg-white/95 border-2 border-[#FDE68A] px-4 py-2.5 rounded-xl text-xs sm:text-sm text-[#92400E] font-medium leading-relaxed max-w-xl">
-          <strong className="font-heading font-bold">Omitted detail:</strong> {quiz.omittedDetail}
+          <strong className="font-heading font-bold">Omitted detail:</strong>
+          <MarkdownMath content={quiz.omittedDetail} variant="mentor" className="mt-0.5" />
         </div>
       </div>
 
       {/* Quiz Question Statement */}
       <div className="space-y-4">
-        <h4 className="text-base sm:text-lg font-heading font-bold text-[#1F2937] leading-snug">
-          {quiz.quizQuestion}
-        </h4>
+        <div className="text-base sm:text-lg font-heading font-bold text-[#1F2937] leading-snug">
+          <MarkdownMath content={quiz.quizQuestion} variant="assistant" />
+        </div>
 
         {/* In-Quiz 3-Layer Progressive Hint Ladder */}
         <QuizHintLadder
@@ -306,7 +308,9 @@ export default function CheckStep({
                   >
                     {String.fromCharCode(65 + idx)}
                   </span>
-                  <span className="text-xs sm:text-sm font-medium leading-relaxed">{opt}</span>
+                  <div className="text-xs sm:text-sm font-medium leading-relaxed min-w-0 flex-1">
+                    <MarkdownMath content={opt} variant="assistant" />
+                  </div>
                 </div>
 
                 {isVerified && isCorrectChoice && (
@@ -341,9 +345,12 @@ export default function CheckStep({
             )}
           </div>
 
-          <p className="text-xs leading-relaxed font-medium">
-            {quiz.explanation || result.explanation || 'Consult the cited chapter reference to review the foundational concept.'}
-          </p>
+          <div className="text-xs leading-relaxed font-medium">
+            <MarkdownMath
+              content={quiz.explanation || result.explanation || 'Consult the cited chapter reference to review the foundational concept.'}
+              variant="assistant"
+            />
+          </div>
 
           {!result.chapterMastered && (
             <p className="text-[11px] text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium">

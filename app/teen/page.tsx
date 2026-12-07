@@ -93,7 +93,7 @@ function TeenPortalInner() {
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
       <Header />
 
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 flex">
+      <div className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 flex">
         {/* Desktop Left Sidebar (4 items: Learn, Study, Chat, Progress) */}
         <TeenSidebar currentView={currentView} onViewChange={handleViewChange} />
 

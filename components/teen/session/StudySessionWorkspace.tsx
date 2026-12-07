@@ -18,6 +18,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import CheckStep from './CheckStep';
+import MarkdownMath from '@/components/shared/MarkdownMath';
 import SessionDoneCard from './SessionDoneCard';
 import { CHARACTERS } from '@/lib/characters';
 import { useCompanionChat } from '../CompanionChatContext';
@@ -435,11 +436,11 @@ export default function StudySessionWorkspace({
             </button>
           </div>
 
-          {/* Desktop Side-by-Side Grid (60% Chat / 40% Notebook) */}
+          {/* Desktop Side-by-Side Grid (Expanded Chat / Notebook) */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* LEFT COLUMN: COMPANION TEACHER CHAT */}
             <div
-              className={`lg:col-span-7 flex flex-col h-[680px] bg-white rounded-3xl border-2 border-stone-200 shadow-xs overflow-hidden ${
+              className={`lg:col-span-7 xl:col-span-8 flex flex-col h-[76vh] min-h-[720px] max-h-[920px] bg-white rounded-3xl border-2 border-stone-200 shadow-xs overflow-hidden ${
                 mobileTab === 'chat' ? 'flex' : 'hidden lg:flex'
               }`}
             >
@@ -514,7 +515,7 @@ export default function StudySessionWorkspace({
                       )}
 
                       <div
-                        className={`max-w-[85%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
+                        className={`max-w-[88%] rounded-2xl px-4 py-3 text-xs sm:text-sm leading-relaxed ${
                           isUser
                             ? 'bg-[#15803D] text-white rounded-br-xs shadow-xs font-medium'
                             : isMentor
@@ -522,7 +523,10 @@ export default function StudySessionWorkspace({
                             : 'bg-white text-[#1F2937] border border-stone-200/90 rounded-bl-xs shadow-2xs font-normal'
                         }`}
                       >
-                        {m.content}
+                        <MarkdownMath
+                          content={m.content}
+                          variant={isUser ? 'user' : isMentor ? 'mentor' : 'assistant'}
+                        />
                       </div>
                     </div>
                   );
@@ -598,7 +602,7 @@ export default function StudySessionWorkspace({
 
             {/* RIGHT COLUMN: LIVE STUDENT NOTEBOOK STUDIO */}
             <div
-              className={`lg:col-span-5 flex flex-col h-[680px] bg-white rounded-3xl border-2 border-stone-200 shadow-xs overflow-hidden ${
+              className={`lg:col-span-5 xl:col-span-4 flex flex-col h-[76vh] min-h-[720px] max-h-[920px] bg-white rounded-3xl border-2 border-stone-200 shadow-xs overflow-hidden ${
                 mobileTab === 'notes' ? 'flex' : 'hidden lg:flex'
               }`}
             >
@@ -718,9 +722,11 @@ export default function StudySessionWorkspace({
                           key={idx}
                           className="group p-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-start justify-between gap-2 text-xs text-[#1F2937] leading-relaxed animate-in fade-in duration-200"
                         >
-                          <div className="flex items-start gap-2 min-w-0">
+                          <div className="flex items-start gap-2 min-w-0 flex-1">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#15803D] shrink-0 mt-1.5" />
-                            <span>{ptr}</span>
+                            <div className="min-w-0 flex-1">
+                              <MarkdownMath content={ptr} variant="assistant" />
+                            </div>
                           </div>
                           <button
                             type="button"
