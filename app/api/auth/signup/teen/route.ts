@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     `).run(teenId, displayName.trim(), cleanEmail, pwHash, avatar, parentId, cleanFamilyCode, gradeLevel, learningStyle, studyGoal, now, now);
 
     // 2. Character preference
-    const validChar = ['moss', 'echo', 'zephyr', 'nova'].includes(characterId) ? characterId : 'moss';
+    const validChar = ['moss', 'nova', 'pip'].includes(characterId) ? characterId : 'moss';
     db.prepare(`
       INSERT INTO character_preferences (id, userId, characterId, style, updatedAt)
       VALUES (?, ?, ?, 'reflective', ?)

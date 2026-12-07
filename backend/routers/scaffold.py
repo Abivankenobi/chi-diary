@@ -24,8 +24,11 @@ def get_hints(req: ScaffoldHintRequest, request: Request):
     if not req.problem or len(req.problem.strip()) < 3:
         raise HTTPException(status_code=400, detail="Problem description is required.")
 
-    hints = generate_scaffold_hints(req.problem.strip(), req.subject or "Mathematics")
-    return {"success": True, "scaffold": hints}
+    try:
+        hints = generate_scaffold_hints(req.problem.strip(), req.subject or "Mathematics")
+        return {"success": True, "scaffold": hints}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 @router.post("/track-step")
 def track_hint_step(req: TrackHintStepRequest, request: Request):

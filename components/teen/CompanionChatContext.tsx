@@ -14,6 +14,8 @@ export interface ChatMessage {
 interface CompanionChatContextType {
   messages: ChatMessage[];
   isLoading: boolean;
+  chatError: string | null;
+  clearChatError: () => void;
   characterId: string;
   activeSubject: string;
   conversationId: string | null;
@@ -37,11 +39,41 @@ export function CompanionChatProvider({
   initialSubject?: string;
 }) {
   const [characterId, setCharacterIdState] = useState<string>(initialCharacterId);
+  const hasUserSelectedCharRef = React.useRef(false);
   const [activeSubject, setActiveSubjectState] = useState<string>(initialSubject);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
   const [prefillInput, setPrefillInput] = useState('');
+  const clearChatError = useCallback(() => setChatError(null), []);
+
+  // Hydrate persisted tutor persona preference on mount and sync across views
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/character')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const persisted = data?.preferences?.characterId;
+        if (!cancelled && !hasUserSelectedCharRef.current && typeof persisted === 'string' && persisted) {
+          setCharacterIdState(persisted);
+        }
+      })
+      .catch((err) => console.error('Failed to load character preference:', err));
+
+    const handleExternalChange = (ev: Event) => {
+      const nextId = (ev as CustomEvent)?.detail?.characterId;
+      if (typeof nextId === 'string' && nextId) {
+        hasUserSelectedCharRef.current = true;
+        setCharacterIdState(nextId);
+      }
+    };
+    window.addEventListener('character-changed', handleExternalChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('character-changed', handleExternalChange);
+    };
+  }, []);
 
   const loadChat = useCallback(async () => {
     const subj = (activeSubject || 'Mathematics').trim();
@@ -64,9 +96,10 @@ export function CompanionChatProvider({
 
   useEffect(() => {
     loadChat();
-  }, [characterId, activeSubject, loadChat]);
+  }, [activeSubject, loadChat]);
 
   const setCharacterId = async (newId: string) => {
+    hasUserSelectedCharRef.current = true;
     setCharacterIdState(newId);
     try {
       await fetch('/api/character', {
@@ -74,6 +107,7 @@ export function CompanionChatProvider({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ characterId: newId }),
       });
+      window.dispatchEvent(new CustomEvent('character-changed', { detail: { characterId: newId } }));
     } catch (err) {
       console.error('Failed to save character preference:', err);
     }
@@ -95,6 +129,7 @@ export function CompanionChatProvider({
 
     setMessages((prev) => [...prev, tempUserMsg]);
     setIsLoading(true);
+    setChatError(null);
 
     try {
       const targetSubject = extraMetadata?.lessonContext?.subject || extraMetadata?.subject || activeSubject;
@@ -115,8 +150,8 @@ export function CompanionChatProvider({
         }),
       });
 
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
         if (data.conversationId) setConversationId(data.conversationId);
         const role = data.enforcement?.isIntervention ? 'mentor' : 'assistant';
         const botMsg: ChatMessage = {
@@ -138,10 +173,12 @@ export function CompanionChatProvider({
 
         setMessages((prev) => [...prev, botMsg]);
       } else {
-        console.error('Chat error:', data.error);
+        setMessages((prev) => prev.filter((m) => m.id !== tempUserMsg.id));
+        setChatError(data.detail || data.error || 'AI companion failed to respond. Please check your API key or try again.');
       }
-    } catch (err) {
-      console.error('Failed to send chat message:', err);
+    } catch (err: any) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempUserMsg.id));
+      setChatError(err?.message || 'Could not reach the AI companion server.');
     } finally {
       setIsLoading(false);
     }
@@ -152,6 +189,8 @@ export function CompanionChatProvider({
       value={{
         messages,
         isLoading,
+        chatError,
+        clearChatError,
         characterId,
         activeSubject,
         conversationId,

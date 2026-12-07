@@ -9,7 +9,7 @@ from backend.database import SessionLocal
 from backend.models_orm import NotebookEntry, StudySubject
 from backend.utils import now_iso
 from backend.gamification import record_study_activity, is_currently_study_hours, complete_matching_quests
-from backend.llm.provider import call_llm
+from backend.llm.provider import call_llm, get_runtime_llm_config
 
 router = APIRouter(prefix="/api/notebook", tags=["notebook"])
 
@@ -229,6 +229,8 @@ def extract_key_pointers(req: ExtractPointersRequest, request: Request):
                 return {"pointers": [str(p).strip() for p in parsed if str(p).strip()]}
         raise ValueError(f"Could not parse valid JSON list of pointers from response: {raw}")
     except Exception as e:
+        if get_runtime_llm_config().get("hasKey"):
+            raise HTTPException(status_code=502, detail=f"AI pointer extraction failed: {e}")
         import re
         combined = f"{notes_text}\n{formatted_chat}"
         lines = [line.strip().lstrip('-*•0123456789. ') for line in combined.split('\n') if len(line.strip()) > 10 and not line.strip().startswith(('User:', 'Assistant:'))]

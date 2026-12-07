@@ -27,6 +27,8 @@ export default function ChatPanel({ characterId, selectedSubject, diaryContext, 
   const {
     messages,
     isLoading,
+    chatError,
+    clearChatError,
     characterId: contextCharId,
     sendMessage,
     loadChat,
@@ -179,6 +181,15 @@ export default function ChatPanel({ characterId, selectedSubject, diaryContext, 
 
         <div ref={messagesEndRef} />
       </div>
+
+      {chatError && (
+        <div className="mx-3.5 mt-2 px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
+          <span className="truncate">{chatError}</span>
+          <button type="button" onClick={clearChatError} className="text-rose-600 hover:text-rose-900 font-bold shrink-0 cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Input Composer */}
       <div className="p-3.5 border-t-2 border-stone-100 bg-white">

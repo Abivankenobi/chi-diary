@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { BookOpen, Clock, Star, MessageSquare, Search, Filter, RefreshCw } from 'lucide-react';
+import { BookOpen, Clock, Star, MessageSquare, Search, Filter, RefreshCw, Sparkles, PenLine } from 'lucide-react';
 import MarkdownMath from '@/components/shared/MarkdownMath';
+import { extractUserWrittenNotes } from '@/lib/notebookFormat';
 
 interface NotebookEntry {
   id: string;
@@ -201,92 +202,116 @@ export default function MyNotesArchive({ selectedSubject, onDiscussWithCompanion
             </button>
           </div>
         ) : (
-          filteredEntries.map((entry) => (
-            <div key={entry.id} className="p-5 hover:bg-stone-50/80 transition-colors space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <span className="inline-flex items-center text-[11px] font-heading font-black px-2.5 py-0.5 rounded-lg bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]">
-                    {entry.subjectName}
-                  </span>
-                  <h4 className="text-base font-heading font-black text-[#1F2937]">
-                    {entry.sessionTitle}
-                  </h4>
+          filteredEntries.map((entry) => {
+            const pointers = Array.isArray(entry.keyPointers) ? entry.keyPointers.filter((p) => p && p.trim()) : [];
+            const userNotes = extractUserWrittenNotes(entry.sessionNotes, pointers);
+            const hasContent = pointers.length > 0 || Boolean(userNotes);
+
+            return (
+              <div key={entry.id} className="p-5 hover:bg-stone-50/70 transition-colors space-y-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center text-[11px] font-heading font-black px-2.5 py-0.5 rounded-lg bg-[#DCFCE7] text-[#166534] border border-[#86EFAC]">
+                      {entry.subjectName}
+                    </span>
+                    <h4 className="text-base font-heading font-black text-[#111827]">
+                      {entry.sessionTitle}
+                    </h4>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="font-heading font-black text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] px-2.5 py-1 rounded-lg text-xs tabular-nums">
+                      +{entry.starsEarned} ⭐
+                    </span>
+                  </div>
                 </div>
 
-                <div className="text-right shrink-0">
-                  <span className="font-heading font-black text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] px-2.5 py-1 rounded-lg text-xs tabular-nums">
-                    +{entry.starsEarned} ⭐
+                {/* Time & Date Meta */}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#374151]">
+                  <span className="flex items-center gap-1 font-semibold">
+                    <Clock className="w-3.5 h-3.5 text-[#6B7280]" /> {entry.durationMinutes}m focus
                   </span>
+                  <span aria-hidden="true">&bull;</span>
+                  <span className="tabular-nums font-medium">
+                    {new Date(entry.createdAt).toLocaleDateString([], {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}
+                  </span>
+                  {entry.duringStudyHours === 1 && (
+                    <span className="text-[11px] text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] px-2 py-0.5 rounded-md font-bold">
+                      ⚡ 2x Study Window
+                    </span>
+                  )}
                 </div>
-              </div>
 
-              {/* Time & Date Meta */}
-              <div className="flex items-center gap-2 text-xs text-[#4B5563]">
-                <span className="flex items-center gap-1 font-medium">
-                  <Clock className="w-3.5 h-3.5 text-stone-400" /> {entry.durationMinutes}m focus
-                </span>
-                <span>&bull;</span>
-                <span className="tabular-nums">
-                  {new Date(entry.createdAt).toLocaleDateString([], {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
-                </span>
-                {entry.duringStudyHours === 1 && (
-                  <span className="text-[10px] text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] px-2 py-0.5 rounded-md font-bold">
-                    ⚡ 2x Study Window
-                  </span>
+                {/* Unified Yellow-Highlighted Notebook Page */}
+                {hasContent && (
+                  <div className="bg-[#FEF3C7]/75 border-2 border-[#FDE68A] rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs text-[#111827]">
+                    {/* Top Section: AI-Generated Summary Points */}
+                    {pointers.length > 0 && (
+                      <section className="space-y-2">
+                        <div className="flex items-center gap-1.5 text-[11px] font-heading font-black uppercase tracking-wider text-[#92400E]">
+                          <Sparkles className="w-3.5 h-3.5 text-[#B45309]" />
+                          <span>AI-Generated Summary Points</span>
+                        </div>
+                        <ul className="space-y-2 pl-0.5">
+                          {pointers.map((p, pIdx) => (
+                            <li key={pIdx} className="flex items-start gap-2.5 text-xs sm:text-sm leading-relaxed text-[#1F2937]">
+                              <span
+                                className="w-1.5 h-1.5 rounded-full bg-[#B45309] shrink-0 mt-2"
+                                aria-hidden="true"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <MarkdownMath content={p} variant="mentor" />
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+
+                    {/* Bottom Section: Student-Written Notes appended cleanly below AI points */}
+                    {userNotes && (
+                      <section
+                        className={`space-y-2 ${
+                          pointers.length > 0 ? 'pt-3.5 border-t border-[#D97706]/30' : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-[11px] font-heading font-black uppercase tracking-wider text-[#78350F]">
+                          <PenLine className="w-3.5 h-3.5 text-[#92400E]" />
+                          <span>Your Written Notes</span>
+                        </div>
+                        <div className="pl-3 border-l-2 border-[#D97706]/50 text-xs sm:text-sm leading-relaxed text-[#111827] font-medium font-sans">
+                          <MarkdownMath content={userNotes} variant="mentor" />
+                        </div>
+                      </section>
+                    )}
+                  </div>
+                )}
+
+                {/* Discuss in Chat CTA */}
+                {onDiscussWithCompanion && (
+                  <div className="pt-1 flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const context = `From my study notebook on ${entry.subjectName} ("${entry.sessionTitle}"):\nKey Pointers:\n${pointers
+                          .map((p, i) => `${i + 1}. ${p}`)
+                          .join('\n')}${userNotes ? `\n\nMy Notes:\n${userNotes}` : ''}`;
+                        onDiscussWithCompanion(context);
+                      }}
+                      className="text-xs font-heading font-bold text-[#166534] hover:text-[#15803D] flex items-center gap-1.5 hover:underline cursor-pointer"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Review in AI Companion Chat &rarr;</span>
+                    </button>
+                  </div>
                 )}
               </div>
-
-              {/* Key Pointers */}
-              {entry.keyPointers && entry.keyPointers.length > 0 && (
-                <div className="bg-[#FEF3C7]/60 border border-[#FDE68A] rounded-xl p-3 text-xs space-y-1">
-                  <span className="text-[10px] font-heading font-black uppercase tracking-wider text-[#92400E] block">
-                    Synthesized Key Pointers:
-                  </span>
-                  {entry.keyPointers.map((p, pIdx) => (
-                    <div key={pIdx} className="flex items-start gap-1.5 text-[#1F2937]">
-                      <span className="text-[#D97706] font-bold mt-0.5">&bull;</span>
-                      <div className="min-w-0 flex-1">
-                        <MarkdownMath content={p} variant="assistant" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Notes Body */}
-              {entry.sessionNotes && (
-                <div className="text-xs text-stone-600 leading-relaxed bg-stone-50/60 p-3 rounded-xl border border-stone-200/60 font-sans">
-                  <MarkdownMath content={entry.sessionNotes} variant="assistant" />
-                </div>
-              )}
-
-              {/* Discuss in Chat CTA */}
-              {onDiscussWithCompanion && (
-                <div className="pt-1 flex items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const context = `From my study notebook on ${entry.subjectName} ("${entry.sessionTitle}"):
-Key Pointers:
-${entry.keyPointers.map((p, i) => `${i + 1}. ${p}`).join('\n')}
-
-Notes:
-${entry.sessionNotes}`;
-                      onDiscussWithCompanion(context);
-                    }}
-                    className="text-xs font-heading font-bold text-[#166534] hover:text-[#15803D] flex items-center gap-1.5 hover:underline cursor-pointer"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Review in AI Companion Chat &rarr;</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

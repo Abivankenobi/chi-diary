@@ -19,7 +19,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from backend.database import SessionLocal
-from backend.llm.provider import call_llm
+from backend.llm.provider import call_llm, get_runtime_llm_config
 from backend.models_orm import (
     Chapter, NotebookEntry, SourceQuiz, StudyEvent, StudySubject, User,
 )
@@ -188,7 +188,9 @@ def generate_curriculum_for_subject(subject_name: str, target_goal: str = "",
         raw = data.get("chapters") if isinstance(data, dict) else data
         return _clean_chapters(raw)
     except Exception as e:
-        print(f"[Curriculum] Generation failed for '{subject_name}' ({e}); using generic pathway.")
+        print(f"[Curriculum] Generation failed for '{subject_name}' ({e}).")
+        if get_runtime_llm_config().get("hasKey"):
+            raise RuntimeError(f"Curriculum generation failed for '{subject_name}': {e}")
         return _fallback_curriculum(subject_name, target_goal)
 
 
@@ -283,7 +285,7 @@ def ensure_chapters_for_subject(user_id: str, subject_name: str,
 # --------------------------------------------------------------------------
 
 def format_lesson_transcript(history: Optional[Iterable[Dict[str, Any]]],
-                             max_messages: int = 24, max_chars: int = 6000) -> str:
+                             max_messages: int = 80, max_chars: int = 16000) -> str:
     if not history:
         return ""
     lines: List[str] = []
@@ -388,7 +390,9 @@ def generate_lesson_chips(subject: str, chapter_name: str, user_id: Optional[str
         _chip_cache[key] = chips  # only cache real LLM output
         return chips
     except Exception as e:
-        print(f"[LessonChips] Falling back for '{chapter_name}': {e}")
+        print(f"[LessonChips] Failed for '{chapter_name}': {e}")
+        if get_runtime_llm_config().get("hasKey"):
+            raise RuntimeError(f"Lesson chips generation failed for '{chapter_name}': {e}")
         return fallback_lesson_chips(chapter_name)
 
 

@@ -70,7 +70,10 @@ export default function StudySessionWorkspace({
   const {
     messages,
     isLoading: isChatLoading,
+    chatError,
+    clearChatError,
     characterId,
+    setCharacterId,
     conversationId,
     sendMessage,
   } = useCompanionChat();
@@ -125,6 +128,61 @@ export default function StudySessionWorkspace({
   // Quiz & Final Summary State
   const [quizResult, setQuizResult] = useState<any>(null);
   const [summaryData, setSummaryData] = useState<any>(null);
+  const [savedQuizInfo, setSavedQuizInfo] = useState<{
+    completedQuestions: number;
+    totalQuestions: number;
+    isPaused?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const checkSavedQuiz = async () => {
+      try {
+        const res = await fetch(
+          `/api/learning-journey/quiz?subject=${encodeURIComponent(subject)}&topic=${encodeURIComponent(chapterName)}&peekOnly=1`
+        );
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled) {
+          if (data?.quiz && (data.totalQuestions ?? 0) > 0) {
+            const summary = data.batchSummary || {};
+            const completed = summary.completedQuestions ?? 0;
+            const total = summary.totalQuestions ?? data.totalQuestions ?? 1;
+            const hasProgress =
+              Boolean(data.isPaused) ||
+              completed > 0 ||
+              (Array.isArray(data.quizzes) &&
+                data.quizzes.some(
+                  (q: any) =>
+                    q.isPaused ||
+                    q.status === 'ATTEMPTED' ||
+                    q.status === 'SUBMITTED' ||
+                    (q.attemptCount ?? 0) > 0 ||
+                    typeof q.studentSelectedOption === 'number'
+                ));
+            setSavedQuizInfo(
+              hasProgress
+                ? { completedQuestions: completed, totalQuestions: total, isPaused: Boolean(data.isPaused) }
+                : null
+            );
+          } else {
+            setSavedQuizInfo(null);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to peek saved quiz status:', err);
+      }
+    };
+    if (phase === 'lesson') {
+      checkSavedQuiz();
+    }
+    const handleRefresh = () => checkSavedQuiz();
+    window.addEventListener('learning-progress-updated', handleRefresh);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('learning-progress-updated', handleRefresh);
+    };
+  }, [subject, chapterName, phase]);
 
   const draftsRef = useRef<
     Record<
@@ -231,8 +289,10 @@ export default function StudySessionWorkspace({
         }),
       });
 
-      const data = await res.json();
-      if (Array.isArray(data.pointers) && data.pointers.length > 0) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotesSaveStatus(`⚠️ ${data.detail || 'Auto-summarization failed. Please try again.'}`);
+      } else if (Array.isArray(data.pointers) && data.pointers.length > 0) {
         setKeyPointers((prev) => {
           const merged = [...prev];
           for (const ptr of data.pointers) {
@@ -243,19 +303,7 @@ export default function StudySessionWorkspace({
           return merged;
         });
 
-        // Add the summarized AI pointers to the notebook notes textarea
-        setStudentNotes((prevNotes) => {
-          const formatted = data.pointers.map((p: string) => `• ${p}`).join('\n');
-          if (!prevNotes.trim()) {
-            return formatted;
-          }
-          if (prevNotes.includes(data.pointers[0])) {
-            return prevNotes;
-          }
-          return `${prevNotes.trim()}\n\nKey Takeaways:\n${formatted}`;
-        });
-
-        setNotesSaveStatus('✨ Auto-generated key pointers added to notebook notes!');
+        setNotesSaveStatus('✨ AI summary pointers added to Key Takeaway Pointers!');
       } else {
         setNotesSaveStatus('✨ Could not extract extra pointers. Chat more with your teacher first!');
       }
@@ -278,7 +326,7 @@ export default function StudySessionWorkspace({
         pointers = [`Completed guided interactive lesson and source analysis for ${chapterName}.`];
       }
 
-      const finalNotes = notes || `Interactive study session with ${activeChar.name} exploring core concepts, foundational formulas, and real-world problem sets for ${chapterName}.`;
+      const finalNotes = notes;
       const finalTitle = sessionTitle.trim() || `${chapterName} Notes`;
       const durationMinutes = Math.max(5, Math.round((Date.now() - (sessionStartTimeRef.current || Date.now())) / 60000));
 
@@ -408,6 +456,26 @@ export default function StudySessionWorkspace({
       {/* PHASE 1: CONVERSATIONAL LESSON & LIVE NOTEBOOK */}
       {phase === 'lesson' && (
         <div className="space-y-6">
+          {savedQuizInfo && (
+            <div className="bg-[#FFFBEB] border-2 border-[#FDE68A] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+              <div className="text-xs sm:text-sm text-[#78350F] font-medium flex items-center gap-2">
+                <BookmarkCheck className="w-4 h-4 text-[#D97706] shrink-0" />
+                <span>
+                  <strong className="font-heading font-black">Saved Knowledge Check:</strong>{' '}
+                  {savedQuizInfo.completedQuestions} of {savedQuizInfo.totalQuestions} question
+                  {savedQuizInfo.totalQuestions === 1 ? '' : 's'} verified so far. Your answers and unlocked hints are saved.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhase('check')}
+                className="px-4 py-2 rounded-xl text-xs font-heading font-black text-white bg-[#D97706] hover:bg-[#B45309] transition-colors shrink-0 cursor-pointer self-start sm:self-auto"
+              >
+                Resume Saved Quiz ({savedQuizInfo.completedQuestions}/{savedQuizInfo.totalQuestions}) &rarr;
+              </button>
+            </div>
+          )}
+
           {/* Mobile Tab Switcher (< 1024px) */}
           <div className="lg:hidden bg-white rounded-2xl border-2 border-stone-200 p-1.5 flex items-center gap-1 shadow-2xs">
             <button
@@ -445,29 +513,56 @@ export default function StudySessionWorkspace({
               }`}
             >
               {/* Teacher Header */}
-              <div className="px-5 py-3.5 border-b-2 border-stone-100 bg-stone-50/80 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-white border-2 border-stone-200 flex items-center justify-center text-xl shadow-xs">
+              <div className="px-5 py-3.5 border-b-2 border-stone-100 bg-stone-50/80 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-2xl bg-white border-2 border-stone-200 flex items-center justify-center text-xl shadow-xs shrink-0">
                     {activeChar.avatar}
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-xs sm:text-sm font-heading font-black text-[#1F2937]">
                         {activeChar.name}
                       </h2>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-heading font-black uppercase tracking-wider bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
-                        Teacher &amp; Socratic Tutor
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-heading font-black tracking-wide bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]">
+                        {activeChar.style}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#4B5563] truncate">
-                      Teaching <strong className="text-[#1F2937]">{chapterName}</strong>
+                    <p className="text-[11px] text-[#374151] truncate">
+                      Teaching <strong className="text-[#111827]">{chapterName}</strong>
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 text-xs text-[#15803D] font-heading font-bold">
-                  <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-ping" />
-                  Live Lesson
+                <div className="flex items-center gap-2">
+                  <div
+                    className="inline-flex items-center rounded-xl bg-white border border-stone-200 p-0.5 shadow-2xs"
+                    role="group"
+                    aria-label="Switch AI tutor persona"
+                  >
+                    {Object.values(CHARACTERS).map((c) => {
+                      const active = c.id === activeChar.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setCharacterId(c.id)}
+                          title={`${c.name}: ${c.style}`}
+                          className={`px-2 py-1 rounded-lg text-[11px] font-heading font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                            active
+                              ? 'bg-[#15803D] text-white shadow-2xs'
+                              : 'text-[#374151] hover:bg-stone-100'
+                          }`}
+                        >
+                          <span aria-hidden="true">{c.avatar}</span>
+                          <span>{c.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#15803D] font-heading font-bold shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-[#22C55E] animate-ping" />
+                    Live Lesson
+                  </div>
                 </div>
               </div>
 
@@ -557,6 +652,15 @@ export default function StudySessionWorkspace({
                 <div ref={messagesEndRef} />
               </div>
 
+              {chatError && (
+                <div className="mx-4 mt-2 px-3.5 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
+                  <span className="truncate">{chatError}</span>
+                  <button type="button" onClick={clearChatError} className="text-rose-600 hover:text-rose-900 font-bold shrink-0 cursor-pointer">
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
               {/* Quick Action Suggestion Chips */}
               <div className="px-4 py-2 border-t border-stone-100 bg-white flex items-center gap-2 overflow-x-auto no-scrollbar">
                 {quickChips.map((chip, idx) => (
@@ -607,17 +711,17 @@ export default function StudySessionWorkspace({
               }`}
             >
               {/* Notebook Header */}
-              <div className="px-5 py-3.5 border-b-2 border-stone-100 bg-stone-50/80 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center font-bold text-xs border border-[#86EFAC]">
+              <div className="px-5 py-3.5 border-b-2 border-stone-200 bg-stone-50 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#DCFCE7] text-[#15803D] flex items-center justify-center font-bold text-xs border border-[#86EFAC] shrink-0">
                     <FileText className="w-4 h-4" />
                   </div>
                   <div>
-                    <h2 className="text-xs sm:text-sm font-heading font-black text-[#1F2937]">
+                    <h2 className="text-sm font-heading font-black text-[#111827]">
                       Study Notebook
                     </h2>
-                    <p className="text-[10px] text-stone-500 font-medium">
-                      Jot observations &amp; synthesize dialogue
+                    <p className="text-xs text-[#374151] font-medium">
+                      Jot your notes &amp; summarize key takeaways
                     </p>
                   </div>
                 </div>
@@ -626,7 +730,7 @@ export default function StudySessionWorkspace({
                   type="button"
                   onClick={handleSaveNotes}
                   disabled={isSavingNotes}
-                  className="px-3 py-1.5 rounded-xl text-xs font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] disabled:opacity-50 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] disabled:opacity-50 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   {isSavingNotes ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -639,7 +743,7 @@ export default function StudySessionWorkspace({
 
               {/* Status Toast Banner */}
               {notesSaveStatus && (
-                <div className="px-4 py-2 bg-[#DCFCE7] border-b border-[#86EFAC] text-[#166534] text-xs font-heading font-bold flex items-center gap-2 animate-in fade-in duration-200">
+                <div className="px-4 py-2 bg-[#DCFCE7] border-b border-[#86EFAC] text-[#14532D] text-xs font-heading font-bold flex items-center gap-2 animate-in fade-in duration-200">
                   <Check className="w-3.5 h-3.5 text-[#15803D] shrink-0" />
                   <span className="truncate">{notesSaveStatus}</span>
                 </div>
@@ -648,44 +752,44 @@ export default function StudySessionWorkspace({
               {/* Scrollable Notebook Workspace */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 bg-white">
                 {/* Session Title Field */}
-                <div className="space-y-1">
-                  <label className="text-[10px] font-heading font-black uppercase tracking-wider text-stone-400 block">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-heading font-black uppercase tracking-wider text-[#374151] block">
                     Session Title
                   </label>
                   <input
                     type="text"
                     value={sessionTitle}
                     onChange={(e) => setSessionTitle(e.target.value)}
-                    className="w-full bg-stone-50 border-2 border-stone-200 rounded-xl px-3 py-1.5 text-xs font-heading font-bold text-[#1F2937] focus:outline-hidden focus:border-[#15803D] focus:bg-white"
+                    className="w-full bg-[#F9FAFB] border-2 border-stone-300 rounded-xl px-3.5 py-2 text-sm font-heading font-bold text-[#111827] focus:outline-hidden focus:border-[#15803D] focus:bg-white transition-colors"
                   />
                 </div>
 
                 {/* Live Notes Textarea */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-heading font-black uppercase tracking-wider text-stone-400">
-                      My Personal Notes &amp; Thoughts
+                    <label className="text-xs font-heading font-black uppercase tracking-wider text-[#374151]">
+                      Your Personal Notes
                     </label>
-                    <span className="text-[10px] text-stone-400">
+                    <span className="text-xs font-semibold text-[#4B5563] tabular-nums">
                       {studentNotes.length} chars
                     </span>
                   </div>
                   <textarea
                     value={studentNotes}
                     onChange={(e) => setStudentNotes(e.target.value)}
-                    rows={5}
-                    placeholder="Type formulas, derivations, questions, or key steps as you talk with your teacher..."
-                    className="w-full bg-stone-50 border-2 border-stone-200 rounded-2xl p-3 text-xs leading-relaxed text-[#1F2937] placeholder-stone-400 focus:outline-hidden focus:border-[#15803D] focus:bg-white resize-none"
+                    rows={6}
+                    placeholder="Write formulas, derivations, questions, or takeaways in your own words..."
+                    className="w-full bg-[#F9FAFB] border-2 border-stone-300 rounded-2xl p-3.5 text-sm leading-6 text-[#111827] placeholder-[#6B7280] focus:outline-hidden focus:border-[#15803D] focus:bg-white resize-none transition-colors"
                   />
                 </div>
 
                 {/* AI Revision Pointers Section */}
-                <div className="space-y-2.5 pt-2 border-t border-stone-100">
+                <div className="space-y-3 pt-3 border-t-2 border-stone-200">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
-                      <span className="text-xs font-heading font-black text-[#1F2937]">
-                        Key Takeaway Pointers
+                      <Sparkles className="w-4 h-4 text-[#D97706]" />
+                      <span className="text-xs sm:text-sm font-heading font-black text-[#111827]">
+                        AI Summary Pointers
                       </span>
                     </div>
 
@@ -693,45 +797,45 @@ export default function StudySessionWorkspace({
                       type="button"
                       onClick={handleSummarizeLesson}
                       disabled={isSummarizing || (messages.length === 0 && !studentNotes.trim())}
-                      className="px-2.5 py-1 rounded-xl text-[11px] font-heading font-black text-[#92400E] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FDE68A] disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl text-xs font-heading font-black text-[#78350F] bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#F59E0B]/40 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1.5 cursor-pointer"
                       title="Summarize chat and notes into revision bullet points"
                     >
                       {isSummarizing ? (
-                        <Loader2 className="w-3 h-3 animate-spin text-[#D97706]" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#B45309]" />
                       ) : (
-                        <Sparkles className="w-3 h-3 text-[#D97706]" />
+                        <Sparkles className="w-3.5 h-3.5 text-[#B45309]" />
                       )}
-                      <span>✨ Summarize Lesson</span>
+                      <span>Summarize Lesson</span>
                     </button>
                   </div>
 
                   {/* Bullet Pointers List */}
                   {keyPointers.length === 0 ? (
-                    <div className="p-4 rounded-2xl border-2 border-dashed border-stone-200 text-center space-y-1">
-                      <p className="text-xs text-stone-400 font-medium">
-                        No takeaway pointers yet.
+                    <div className="p-4 rounded-2xl border-2 border-dashed border-[#FCD34D] bg-[#FFFBEB]/70 text-center space-y-1.5">
+                      <p className="text-xs font-heading font-bold text-[#374151]">
+                        No summary pointers yet.
                       </p>
-                      <p className="text-[11px] text-stone-400">
-                        Chat with your companion and click <strong className="text-stone-600">Summarize Lesson</strong> or add points manually below.
+                      <p className="text-xs text-[#4B5563] leading-relaxed">
+                        Chat with your tutor and click <strong className="text-[#111827]">Summarize Lesson</strong> or add a point below. Saved notes will pair these above your personal notes.
                       </p>
                     </div>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-2 rounded-2xl bg-[#FEF3C7]/70 border border-[#FDE68A] p-3">
                       {keyPointers.map((ptr, idx) => (
                         <div
                           key={idx}
-                          className="group p-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-start justify-between gap-2 text-xs text-[#1F2937] leading-relaxed animate-in fade-in duration-200"
+                          className="group py-2 px-2.5 rounded-xl hover:bg-[#FEF3C7] transition-colors flex items-start justify-between gap-2 text-xs sm:text-sm text-[#111827] leading-relaxed animate-in fade-in duration-200"
                         >
                           <div className="flex items-start gap-2 min-w-0 flex-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#15803D] shrink-0 mt-1.5" />
-                            <div className="min-w-0 flex-1">
-                              <MarkdownMath content={ptr} variant="assistant" />
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#B45309] shrink-0 mt-2" />
+                            <div className="min-w-0 flex-1 text-[#111827]">
+                              <MarkdownMath content={ptr} variant="mentor" />
                             </div>
                           </div>
                           <button
                             type="button"
                             onClick={() => handleRemovePointer(idx)}
-                            className="text-stone-400 hover:text-red-500 opacity-60 group-hover:opacity-100 transition-opacity p-0.5 cursor-pointer shrink-0"
+                            className="text-[#6B7280] hover:text-red-600 opacity-75 group-hover:opacity-100 transition-opacity p-1 cursor-pointer shrink-0"
                             title="Remove pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -754,13 +858,13 @@ export default function StudySessionWorkspace({
                         }
                       }}
                       placeholder="Add an extra key formula or takeaway..."
-                      className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3 py-1.5 text-xs text-[#1F2937] placeholder-stone-400 focus:outline-hidden focus:border-[#15803D] focus:bg-white"
+                      className="flex-1 bg-[#F9FAFB] border-2 border-stone-300 rounded-xl px-3 py-2 text-xs sm:text-sm text-[#111827] placeholder-[#6B7280] focus:outline-hidden focus:border-[#15803D] focus:bg-white transition-colors"
                     />
                     <button
                       type="button"
                       onClick={handleAddCustomPointer}
                       disabled={!newPointerInput.trim()}
-                      className="px-2.5 py-1.5 rounded-xl text-xs font-heading font-black text-stone-600 bg-stone-100 hover:bg-stone-200 disabled:opacity-40 transition-all cursor-pointer flex items-center gap-1"
+                      className="px-3 py-2 rounded-xl text-xs font-heading font-black text-[#111827] bg-stone-200 hover:bg-stone-300 disabled:opacity-40 transition-all cursor-pointer flex items-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add</span>
@@ -799,7 +903,12 @@ export default function StudySessionWorkspace({
               className="px-6 py-3.5 rounded-2xl font-heading font-black text-xs sm:text-sm text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer active:translate-y-0.5"
             >
               <BookmarkCheck className="w-4 h-4" />
-              <span>Take Source Knowledge Check &rarr;</span>
+              <span>
+                {savedQuizInfo
+                  ? `Resume Saved Knowledge Check (${savedQuizInfo.completedQuestions}/${savedQuizInfo.totalQuestions})`
+                  : 'Take Source Knowledge Check'}{' '}
+                &rarr;
+              </span>
             </button>
           </div>
         </div>
@@ -813,6 +922,7 @@ export default function StudySessionWorkspace({
           conversationHistory={lessonTranscript}
           conversationId={conversationId}
           onCheckPassed={async (res) => {
+            setSavedQuizInfo(null);
             setQuizResult(res);
             let reward = savedNotesReward;
             if (!reward) {
@@ -821,8 +931,10 @@ export default function StudySessionWorkspace({
                 reward = saveRes.reward;
               }
             }
-            const totalEarnedXp = (res.earnedXp || 40) + (res.questXpEarned || 0) + (reward?.scoreEarned || 0);
-            const totalStars = (reward?.starsEarned || 0) + (res.starsEarned || 0);
+            const checkXp = typeof res.totalCheckXp === 'number' ? res.totalCheckXp : ((res.earnedXp || 40) + (res.questXpEarned || 0));
+            const checkStars = typeof res.totalCheckStars === 'number' ? res.totalCheckStars : (res.starsEarned || 0);
+            const totalEarnedXp = checkXp + (reward?.scoreEarned || 0);
+            const totalStars = (reward?.starsEarned || 0) + checkStars;
             setSummaryData({
               subject,
               chapterName,
@@ -836,7 +948,10 @@ export default function StudySessionWorkspace({
             });
             setPhase('done');
           }}
-          onSaveAndLeave={onNavigateToLearn}
+          onSaveAndLeave={() => {
+            setPhase('lesson');
+            onNavigateToLearn();
+          }}
         />
       )}
 

@@ -404,3 +404,290 @@ def test_quests_strictly_isolated_per_subject():
     assert hist_check["isCompleted"] is True
     assert math_check["isCompleted"] is False
 
+
+def test_multi_question_batch_80_percent_mastery_unlocks_across_subjects(monkeypatch):
+    user_id = _make_user()
+    ld.ensure_chapters_for_subject(user_id, "History & Social Studies")
+
+    def fake_multi_llm(messages, **kwargs):
+        return {"text": json.dumps({
+            "topic": "Foundations of History & Social Studies",
+            "questionCountReasoning": "5 distinct concepts covered across the lesson.",
+            "questions": [
+                {
+                    "topic": "Primary Sources",
+                    "sourceReference": f"World History, Sec {i+1}",
+                    "omittedDetail": f"Distinct omitted nuance #{i+1}",
+                    "quizQuestion": f"Question {i+1} about historical evidence?",
+                    "options": ["Wrong A", "Correct B", "Wrong C", "Wrong D"],
+                    "correctOptionIndex": 1,
+                    "explanation": f"Explanation {i+1}.",
+                    "hints": {
+                        "layer1": f"Hint L1 #{i+1}",
+                        "layer2": f"Hint L2 #{i+1}",
+                        "layer3": f"Hint L3 #{i+1}",
+                    },
+                }
+                for i in range(5)
+            ],
+        })}
+
+    monkeypatch.setattr(lj, "call_llm", fake_multi_llm)
+    generated = lj.generate_source_quiz(
+        "Foundations of History & Social Studies",
+        "History & Social Studies",
+        user_id,
+        chat_history=[
+            {"role": "user", "content": "Explain primary vs secondary sources and corroboration."},
+            {"role": "assistant", "content": "Primary sources come from the period itself."},
+        ],
+    )
+    quizzes = generated["quizzes"]
+    assert generated["totalQuestions"] == 5
+    assert len(quizzes) == 5
+
+    # Answering Q1..Q4 cleanly (4/5 = 80% so far) must NOT unlock chapter 2 until all 5 are completed
+    for q in quizzes[:4]:
+        res = lj.submit_source_quiz(q["id"], 1, user_id)
+        assert res["isCorrect"] is True
+        assert res["chapterMastered"] is False
+        assert res["unlockedNextChapter"] is None
+        assert res["batchSummary"]["isBatchComplete"] is False
+
+    # Resuming active quiz returns the full 5-question batch positioned at Q5 (index 4)
+    resumed = lj.get_active_source_quiz("History & Social Studies", user_id, topic="Foundations of History & Social Studies")
+    assert resumed["totalQuestions"] == 5
+    assert resumed["activeIndex"] == 4
+    assert resumed["id"] == quizzes[4]["id"]
+
+    # Miss Q5 once, then fix via hints -> 4/5 clean = 80% -> unlocks Chapter 2 on completion!
+    r_wrong = lj.submit_source_quiz(quizzes[4]["id"], 0, user_id)
+    assert r_wrong["isCorrect"] is False
+    r_final = lj.submit_source_quiz(quizzes[4]["id"], 1, user_id)
+    assert r_final["isCorrect"] is True
+    assert r_final["batchSummary"]["isBatchComplete"] is True
+    assert r_final["batchSummary"]["cleanCorrectCount"] == 4
+    assert r_final["batchSummary"]["batchAccuracy"] == 0.80
+    assert r_final["chapterMastered"] is True
+    assert r_final["unlockedNextChapter"] is not None
+
+    state = lj.get_learning_journey_state(user_id, subject="History & Social Studies")
+    assert state["chapters"][0]["isMastered"] is True
+    assert state["chapters"][1]["isUnlocked"] is True
+
+
+def test_multi_question_batch_below_80_does_not_unlock_next_chapter(monkeypatch):
+    user_id = _make_user()
+    ld.ensure_chapters_for_subject(user_id, "Biology & Life Sciences")
+
+    def fake_4q_llm(messages, **kwargs):
+        return {"text": json.dumps({
+            "topic": "Foundations of Biology & Life Sciences",
+            "questionCountReasoning": "4 concepts discussed.",
+            "questions": [
+                {
+                    "topic": "Cell Membrane",
+                    "sourceReference": f"Bio Text, p.{10+i}",
+                    "omittedDetail": f"Membrane detail {i}",
+                    "quizQuestion": f"Bio Q{i+1}?",
+                    "options": ["Choice 0", "Choice 1", "Choice 2", "Choice 3"],
+                    "correctOptionIndex": 2,
+                    "explanation": "Bio exp.",
+                }
+                for i in range(4)
+            ],
+        })}
+
+    monkeypatch.setattr(lj, "call_llm", fake_4q_llm)
+    generated = lj.generate_source_quiz("Foundations of Biology & Life Sciences", "Biology & Life Sciences", user_id)
+    quizzes = generated["quizzes"]
+    assert len(quizzes) == 4
+
+    # Answer 3 cleanly + miss Q4 once before fixing -> 3/4 = 75% < 80% -> stays locked!
+    for q in quizzes[:3]:
+        lj.submit_source_quiz(q["id"], 2, user_id)
+    lj.submit_source_quiz(quizzes[3]["id"], 0, user_id)
+    r_end = lj.submit_source_quiz(quizzes[3]["id"], 2, user_id)
+
+    assert r_end["batchSummary"]["isBatchComplete"] is True
+    assert r_end["batchSummary"]["cleanCorrectCount"] == 3
+    assert r_end["batchSummary"]["batchAccuracy"] == 0.75
+    assert r_end["chapterMastered"] is False
+    assert r_end["unlockedNextChapter"] is None
+
+    state = lj.get_learning_journey_state(user_id, subject="Biology & Life Sciences")
+    assert state["chapters"][0]["isMastered"] is False
+    assert state["chapters"][1]["isUnlocked"] is False
+
+
+def test_real_provider_failure_raises_instead_of_fake_simulator_quiz(monkeypatch):
+    from backend.llm import provider as llm_provider
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-fake-key")
+    monkeypatch.setattr(
+        llm_provider,
+        "get_runtime_llm_config",
+        lambda: {"provider": "gemini", "hasKey": True, "model": "gemini-test"},
+    )
+
+    def broken_gemini(*args, **kwargs):
+        raise RuntimeError("Gemini API error (429): rate limit exceeded")
+
+    monkeypatch.setattr(llm_provider, "call_gemini", broken_gemini)
+
+    with pytest.raises(lj.QuizGenerationError, match="429"):
+        lj.generate_source_quiz("Work, Energy & Power", "Science & Physics", TEEN)
+
+
+def test_call_llm_raises_everywhere_when_real_provider_fails(monkeypatch):
+    from backend.llm import provider as llm_provider
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-fake-key")
+    monkeypatch.setattr(
+        llm_provider,
+        "get_runtime_llm_config",
+        lambda: {"provider": "gemini", "hasKey": True, "model": "gemini-test"},
+    )
+    monkeypatch.setattr(
+        llm_provider,
+        "call_gemini",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Gemini API error (429): exhausted")),
+    )
+
+    with pytest.raises(RuntimeError, match="429"):
+        llm_provider.call_llm([{"role": "user", "content": "hi"}])
+
+    with pytest.raises(RuntimeError, match="Curriculum generation failed"):
+        ld.generate_curriculum_for_subject("Quantum Mechanics")
+
+    with pytest.raises(RuntimeError, match="Lesson chips generation failed"):
+        ld.generate_lesson_chips("Science & Physics", "Work, Energy & Power")
+
+
+def test_quiz_save_and_resume_preserves_batch_answers_attempts_and_draft(monkeypatch):
+    user_id = _make_user()
+    ld.ensure_chapters_for_subject(user_id, "Chemistry")
+
+    call_counter = {"n": 0}
+
+    def fake_3q_llm(messages, **kwargs):
+        call_counter["n"] += 1
+        return {"text": json.dumps({
+            "topic": "Atomic Structure",
+            "questionCountReasoning": "3 core concepts verified.",
+            "questions": [
+                {
+                    "topic": "Atomic Structure",
+                    "sourceReference": f"Chem Ch.1, p.{i+1}",
+                    "omittedDetail": f"Atomic invariant {i+1}",
+                    "quizQuestion": f"Batch {call_counter['n']} Q{i+1}: Which rule applies?",
+                    "options": ["Choice A", "Choice B", "Choice C", "Choice D"],
+                    "correctOptionIndex": 2,
+                    "explanation": "Orbital & shell constraints govern stability.",
+                }
+                for i in range(3)
+            ],
+        })}
+
+    monkeypatch.setattr(lj, "call_llm", fake_3q_llm)
+
+    # Peek before any quiz exists returns None (does NOT trigger LLM)
+    assert lj.get_active_source_quiz("Chemistry", user_id, topic="Atomic Structure", peek_only=True) is None
+    assert call_counter["n"] == 0
+
+    generated = lj.generate_source_quiz("Atomic Structure", "Chemistry", user_id, resume_if_open=True)
+    quizzes = generated["quizzes"]
+    assert call_counter["n"] == 1
+    assert len(quizzes) == 3
+
+    # Answer Q1 cleanly (+20 XP), miss Q2 on index 0 (eliminated [0], unlocks Hint L2)
+    r1 = lj.submit_source_quiz(quizzes[0]["id"], 2, user_id)
+    assert r1["isCorrect"] is True
+    r2_miss = lj.submit_source_quiz(quizzes[1]["id"], 0, user_id)
+    assert r2_miss["isCorrect"] is False
+    assert r2_miss["attemptedOptions"] == [0]
+    assert r2_miss["attemptCount"] == 1
+
+    # Pause while on Q2 with unsubmitted draft selection index 1
+    paused = lj.pause_source_quiz(quizzes[1]["id"], user_id, selected_option_index=1)
+    assert paused["isPaused"] is True
+    assert paused["activeIndex"] == 1
+
+    # Returning via peek, get_active_source_quiz, or generate_source_quiz(resume_if_open=True) MUST restore same batch
+    resumed = lj.generate_source_quiz(
+        "Atomic Structure",
+        "Chemistry",
+        user_id,
+        chat_history=[{"role": "user", "content": "Explain shells"}],
+        resume_if_open=True,
+        force_generate=False,
+    )
+    assert call_counter["n"] == 1  # No regeneration occurred!
+    assert resumed["batchId"] == generated["batchId"]
+    assert resumed["activeIndex"] == 1
+    assert resumed["earnedXpTotal"] == 20
+    assert resumed["quizzes"][0]["status"] == "SUBMITTED"
+    assert resumed["quizzes"][1]["attemptedOptions"] == [0]
+    assert resumed["quizzes"][1]["attemptCount"] == 1
+    assert resumed["quizzes"][1]["studentSelectedOption"] == 1
+
+    # Explicit force_generate=True starts a fresh batch and retires the old open one
+    fresh = lj.generate_source_quiz(
+        "Atomic Structure",
+        "Chemistry",
+        user_id,
+        resume_if_open=True,
+        force_generate=True,
+    )
+    assert call_counter["n"] == 2
+    assert fresh["batchId"] != generated["batchId"]
+    assert fresh["activeIndex"] == 0
+
+
+def test_tutor_personas_differentiate_prompts_responses_and_persist():
+    from backend.policy.enforcement import process_teen_message_with_enforcement
+    from backend.database import SessionLocal
+    from backend.models_orm import CharacterPreference, Conversation
+    from backend.routers.chat import _resolve_character_id
+
+    user_id = _make_user()
+
+    # Persist preference 'pip' and verify _resolve_character_id honors it
+    with SessionLocal() as db:
+        db.add(CharacterPreference(
+            id=f"pref-{uuid.uuid4().hex[:8]}",
+            userId=user_id,
+            characterId="pip",
+            style="structured",
+            updatedAt="2026-01-01T00:00:00Z",
+        ))
+        db.add(Conversation(
+            id="conv-persona-test",
+            userId=user_id,
+            characterId="moss",
+            subject="Physics",
+            createdAt="2026-01-01T00:00:00Z",
+            updatedAt="2026-01-01T00:00:00Z",
+        ))
+        db.commit()
+        assert _resolve_character_id(db, user_id, None) == "pip"
+
+    replies = {}
+    for cid in ("moss", "nova", "pip"):
+        res = process_teen_message_with_enforcement(
+            user_id=user_id,
+            conversation_id="conv-persona-test",
+            user_message="Explain conservation of momentum",
+            character_id=cid,
+            lesson_context={"subject": "Physics", "chapterName": "Momentum"},
+        )
+        replies[cid] = res.responseContent
+
+    assert len({replies["moss"], replies["nova"], replies["pip"]}) == 3
+    assert "step 1" in replies["pip"].lower()
+    assert "angle 1" in replies["nova"].lower()
+    assert "breath" in replies["moss"].lower() or "roots" in replies["moss"].lower()
+
+
+
+

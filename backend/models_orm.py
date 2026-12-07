@@ -822,6 +822,13 @@ class SourceQuiz(Base):
     isCorrect: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
     hints: Mapped[Optional[Any]] = mapped_column(FlexibleJSON, nullable=True)
+    batchId: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    questionIndex: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    batchSize: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    firstAttemptFailed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    attemptedOptions: Mapped[Optional[Any]] = mapped_column(FlexibleJSON, nullable=True)
+    attemptCount: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    isPaused: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     createdAt: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     answeredAt: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 
@@ -833,10 +840,27 @@ class SourceQuiz(Base):
             "layer2": f"Focus on how '{self.omittedDetail}' acts as a key rule or formula condition here, and eliminate options that contradict it.",
             "layer3": f"Recall the foundational derivation from {self.sourceReference}: {self.omittedDetail}. Test each remaining option directly against this principle."
         }
+        attempted = (
+            list(self.attemptedOptions)
+            if isinstance(self.attemptedOptions, list)
+            else (
+                [self.studentSelectedOption]
+                if (self.firstAttemptFailed and self.studentSelectedOption is not None and not self.isCorrect)
+                else []
+            )
+        )
+        attempt_count = self.attemptCount if (self.attemptCount and self.attemptCount > 0) else (1 if self.firstAttemptFailed else 0)
         return {
             "id": self.id,
             "userId": self.userId,
             "conversationId": self.conversationId,
+            "batchId": self.batchId,
+            "questionIndex": self.questionIndex or 0,
+            "batchSize": self.batchSize or 1,
+            "firstAttemptFailed": bool(self.firstAttemptFailed),
+            "attemptedOptions": attempted,
+            "attemptCount": attempt_count,
+            "isPaused": bool(self.isPaused),
             "subject": self.subject,
             "topic": self.topic,
             "sourceReference": self.sourceReference,

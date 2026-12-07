@@ -51,21 +51,16 @@ export async function callLLM(options: LLMCompletionOptions): Promise<LLMRespons
   const geminiKey = customProvider === 'gemini' && customApiKey ? customApiKey : process.env.GEMINI_API_KEY;
   const openaiKey = customProvider === 'openai' && customApiKey ? customApiKey : process.env.OPENAI_API_KEY;
 
-  try {
-    if (config.provider === 'gemini' && geminiKey) {
-      return await callGemini(options, geminiKey);
-    }
-
-    if (config.provider === 'openai' && openaiKey && openaiKey !== 'your_openai_api_key_here') {
-      return await callOpenAI(options, openaiKey);
-    }
-
-    // High-fidelity fallback for offline or unconfigured environments
-    return callSimulator(options);
-  } catch (err: any) {
-    console.warn(`[callLLM] Live provider call failed (${err?.message || err}). Falling back to simulation engine.`);
-    return callSimulator(options);
+  if (config.provider === 'gemini' && geminiKey) {
+    return await callGemini(options, geminiKey);
   }
+
+  if (config.provider === 'openai' && openaiKey && openaiKey !== 'your_openai_api_key_here') {
+    return await callOpenAI(options, openaiKey);
+  }
+
+  // Only when no API key is configured at all (offline/simulator tests)
+  return callSimulator(options);
 }
 
 async function callGemini(options: LLMCompletionOptions, apiKey: string): Promise<LLMResponse> {

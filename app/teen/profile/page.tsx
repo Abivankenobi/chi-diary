@@ -111,6 +111,7 @@ export default function TeenProfilePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ characterId: charId }),
       });
+      window.dispatchEvent(new CustomEvent('character-changed', { detail: { characterId: charId } }));
     } catch {}
   };
 

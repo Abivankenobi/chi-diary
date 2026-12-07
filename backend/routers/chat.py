@@ -5,7 +5,8 @@ import uuid
 from sqlalchemy import func
 from backend.auth_util import get_current_user
 from backend.database import SessionLocal
-from backend.models_orm import Conversation, Message
+from backend.models_orm import Conversation, Message, CharacterPreference
+from backend.characters import CHARACTERS
 from backend.policy.enforcement import process_teen_message_with_enforcement
 from backend.gamification import record_study_activity
 from backend.utils import now_iso
@@ -15,9 +16,19 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 class ChatMessageRequest(BaseModel):
     message: str
     conversationId: Optional[str] = None
-    characterId: Optional[str] = 'moss'
+    characterId: Optional[str] = None
     subject: Optional[str] = None
     lessonContext: Optional[Dict[str, Any]] = None
+
+
+def _resolve_character_id(db, user_id: str, requested_char: Optional[str] = None) -> str:
+    if requested_char and requested_char in CHARACTERS:
+        return requested_char
+    pref = db.query(CharacterPreference).filter_by(userId=user_id).first()
+    if pref and pref.characterId in CHARACTERS:
+        return pref.characterId
+    return 'moss'
+
 
 @router.get("")
 def get_chat_history(request: Request, conversationId: Optional[str] = None, subject: Optional[str] = None):
@@ -26,11 +37,14 @@ def get_chat_history(request: Request, conversationId: Optional[str] = None, sub
     clean_subj = " ".join((subject or "").split()) or None
 
     with SessionLocal() as db:
+        preferred_char = _resolve_character_id(db, user['id'])
         conv_id = conversationId
-        if conv_id and clean_subj:
-            conv_check = db.query(Conversation).filter_by(id=conv_id, userId=user['id']).first()
-            if not conv_check or (conv_check.subject or "").strip().lower() != clean_subj.lower():
+        conv = None
+        if conv_id:
+            conv = db.query(Conversation).filter_by(id=conv_id, userId=user['id']).first()
+            if not conv or (clean_subj and (conv.subject or "").strip().lower() != clean_subj.lower()):
                 conv_id = None
+                conv = None
 
         if not conv_id:
             q = db.query(Conversation).filter_by(userId=user['id'])
@@ -42,7 +56,7 @@ def get_chat_history(request: Request, conversationId: Optional[str] = None, sub
                 conv = Conversation(
                     id=conv_id,
                     userId=user['id'],
-                    characterId='moss',
+                    characterId=preferred_char,
                     subject=clean_subj,
                     createdAt=now,
                     updatedAt=now
@@ -54,8 +68,9 @@ def get_chat_history(request: Request, conversationId: Optional[str] = None, sub
 
         msgs = db.query(Message).filter_by(conversationId=conv_id).order_by(Message.createdAt.asc()).all()
         messages = [m.to_dict() for m in msgs]
+        active_char = preferred_char if preferred_char in CHARACTERS else (conv.characterId if conv else 'moss')
 
-    return {"conversationId": conv_id, "subject": clean_subj, "messages": messages}
+    return {"conversationId": conv_id, "subject": clean_subj, "characterId": active_char, "messages": messages}
 
 @router.post("")
 def send_chat_message(req: ChatMessageRequest, request: Request):
@@ -69,33 +84,38 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
     conv_id = req.conversationId
 
     with SessionLocal() as db:
+        effective_char = _resolve_character_id(db, user['id'], req.characterId)
+        conv = None
         if conv_id:
             conv = db.query(Conversation).filter_by(id=conv_id, userId=user['id']).first()
             if not conv or (clean_subj and (conv.subject or "").strip().lower() != clean_subj.lower()):
                 conv_id = None
+                conv = None
 
         if not conv_id and clean_subj:
-            existing_subj_conv = (
+            conv = (
                 db.query(Conversation)
                 .filter(Conversation.userId == user['id'], func.lower(Conversation.subject) == clean_subj.lower())
                 .order_by(Conversation.updatedAt.desc())
                 .first()
             )
-            if existing_subj_conv:
-                conv_id = existing_subj_conv.id
+            if conv:
+                conv_id = conv.id
 
         if not conv_id:
             conv_id = f"conv-{uuid.uuid4()}"
             conv = Conversation(
                 id=conv_id,
                 userId=user['id'],
-                characterId=req.characterId or 'moss',
+                characterId=effective_char,
                 subject=clean_subj,
                 createdAt=now,
                 updatedAt=now
             )
             db.add(conv)
             db.flush()
+        elif conv and conv.characterId != effective_char:
+            conv.characterId = effective_char
 
         user_msg_id = f"msg-{uuid.uuid4()}"
         user_msg = Message(
@@ -114,9 +134,20 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
         user['id'],
         conv_id,
         req.message.strip(),
-        req.characterId or 'moss',
+        effective_char,
         lesson_context=req.lessonContext,
     )
+
+    if enforcement.decision == 'ERROR':
+        with SessionLocal() as db:
+            orphan = db.get(Message, user_msg_id)
+            if orphan:
+                db.delete(orphan)
+                db.commit()
+        raise HTTPException(
+            status_code=502,
+            detail=enforcement.responseContent or "AI Companion encountered an error.",
+        )
 
     bot_msg_id = f"msg-{uuid.uuid4()}"
     role = 'mentor' if enforcement.isIntervention else 'assistant'
@@ -149,7 +180,7 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
         reward = record_study_activity(
             user_id=user['id'],
             event_type="chat_reflection",
-            details=f"Companion discussion with {req.characterId or 'moss'}",
+            details=f"Companion discussion with {effective_char}",
             minutes_spent=10,
             subject=chat_subject,
         )
@@ -157,6 +188,7 @@ def send_chat_message(req: ChatMessageRequest, request: Request):
     return {
         "success": True,
         "conversationId": conv_id,
+        "characterId": effective_char,
         "userMessageId": user_msg_id,
         "botMessageId": bot_msg_id,
         "enforcement": enforcement.model_dump(),

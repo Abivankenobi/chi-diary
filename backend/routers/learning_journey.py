@@ -6,7 +6,7 @@ from backend.learning_journey import (
     get_learning_journey_state, update_adaptive_pacing,
     evaluate_probabilistic_prompt, record_prompt_interaction,
     generate_source_quiz, submit_source_quiz, get_active_source_quiz,
-    QuizGenerationError,
+    pause_source_quiz, QuizGenerationError,
 )
 from backend.learning_dynamic import (
     ensure_chapters_for_subject, generate_lesson_chips, invalidate_chip_cache, resolve_student_id,
@@ -33,9 +33,13 @@ class GenerateQuizRequest(BaseModel):
     conversationId: Optional[str] = None
     # Messages from the companion lesson: [{"role": "user"|"assistant"|"mentor", "content": "..."}]
     conversationHistory: Optional[List[Dict[str, Any]]] = None
+    forceGenerate: bool = False
 
 class SubmitQuizRequest(BaseModel):
     selectedOptionIndex: int
+
+class PauseQuizRequest(BaseModel):
+    selectedOptionIndex: Optional[int] = None
 
 class CurriculumSubject(BaseModel):
     subjectNumber: Optional[int] = None
@@ -51,7 +55,10 @@ class PrepareCurriculumRequest(BaseModel):
 def get_journey(request: Request, subject: Optional[str] = None):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
-    state = get_learning_journey_state(target_id, subject=subject)
+    try:
+        state = get_learning_journey_state(target_id, subject=subject)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
     return {"success": True, "journey": state}
 
 @router.post("/curriculum")
@@ -82,7 +89,10 @@ def prepare_curriculum(req: PrepareCurriculumRequest, request: Request, backgrou
 def get_lesson_chips(request: Request, subject: str = "", chapter: str = ""):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
-    return {"success": True, "chips": generate_lesson_chips(subject, chapter, target_id)}
+    try:
+        return {"success": True, "chips": generate_lesson_chips(subject, chapter, target_id)}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 @router.patch("/pacing")
 def patch_pacing(req: PacingUpdateRequest, request: Request):
@@ -109,21 +119,93 @@ def create_source_quiz(req: GenerateQuizRequest, request: Request):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
     try:
-        quiz = generate_source_quiz(req.topic, req.subject, target_id, req.conversationId,
-                                    chat_history=req.conversationHistory)
+        quiz = generate_source_quiz(
+            req.topic,
+            req.subject,
+            target_id,
+            req.conversationId,
+            chat_history=req.conversationHistory,
+            resume_if_open=not req.forceGenerate,
+            force_generate=req.forceGenerate,
+        )
     except QuizGenerationError as e:
         raise HTTPException(status_code=502, detail=str(e))
-    return {"success": True, "quiz": quiz}
+    return {
+        "success": True,
+        "quiz": quiz,
+        "quizzes": quiz.get("quizzes", [quiz]),
+        "batchId": quiz.get("batchId"),
+        "totalQuestions": quiz.get("totalQuestions", 1),
+        "activeIndex": quiz.get("activeIndex", 0),
+        "isPaused": quiz.get("isPaused", False),
+        "resumed": quiz.get("resumed", False),
+        "earnedXpTotal": quiz.get("earnedXpTotal", 0),
+        "questionCountReasoning": quiz.get("questionCountReasoning", ""),
+        "batchSummary": quiz.get("batchSummary"),
+    }
 
 @router.get("/quiz")
-def get_subject_quiz(request: Request, subject: Optional[str] = "Mathematics", topic: Optional[str] = None):
+def get_subject_quiz(
+    request: Request,
+    subject: Optional[str] = "Mathematics",
+    topic: Optional[str] = None,
+    peekOnly: bool = False,
+):
     user = get_current_user(request)
     target_id = user["id"] if user["role"] == "teen" else "teen-1"
     try:
-        quiz = get_active_source_quiz(subject or "Mathematics", target_id, topic=topic)
+        quiz = get_active_source_quiz(
+            subject or "Mathematics",
+            target_id,
+            topic=topic,
+            peek_only=peekOnly,
+        )
     except QuizGenerationError as e:
         raise HTTPException(status_code=502, detail=str(e))
-    return {"success": True, "quiz": quiz}
+    if not quiz:
+        return {
+            "success": True,
+            "quiz": None,
+            "quizzes": [],
+            "batchId": None,
+            "totalQuestions": 0,
+            "activeIndex": 0,
+            "isPaused": False,
+            "earnedXpTotal": 0,
+            "batchSummary": None,
+        }
+    return {
+        "success": True,
+        "quiz": quiz,
+        "quizzes": quiz.get("quizzes", [quiz]),
+        "batchId": quiz.get("batchId"),
+        "totalQuestions": quiz.get("totalQuestions", 1),
+        "activeIndex": quiz.get("activeIndex", 0),
+        "isPaused": quiz.get("isPaused", False),
+        "resumed": quiz.get("resumed", False),
+        "earnedXpTotal": quiz.get("earnedXpTotal", 0),
+        "batchSummary": quiz.get("batchSummary"),
+    }
+
+@router.post("/source-quiz/{quiz_id}/pause")
+def pause_subject_quiz(quiz_id: str, req: PauseQuizRequest, request: Request):
+    user = get_current_user(request)
+    target_id = user["id"] if user["role"] == "teen" else "teen-1"
+    try:
+        quiz = pause_source_quiz(quiz_id, target_id, req.selectedOptionIndex)
+        return {
+            "success": True,
+            "quiz": quiz,
+            "quizzes": quiz.get("quizzes", [quiz]),
+            "batchId": quiz.get("batchId"),
+            "totalQuestions": quiz.get("totalQuestions", 1),
+            "activeIndex": quiz.get("activeIndex", 0),
+            "isPaused": True,
+            "earnedXpTotal": quiz.get("earnedXpTotal", 0),
+            "batchSummary": quiz.get("batchSummary"),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @router.post("/source-quiz/{quiz_id}/submit")
 def answer_source_quiz(quiz_id: str, req: SubmitQuizRequest, request: Request):

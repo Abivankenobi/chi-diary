@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import time
 import requests
 from typing import List, Dict, Any, Optional
 from dotenv import load_dotenv
@@ -68,7 +69,13 @@ def get_runtime_llm_config() -> Dict[str, Any]:
     else:
         return {'provider': _custom_provider, 'hasKey': False, 'model': model_name}
 
-def call_llm(messages: List[Dict[str, str]], temperature: float = 0.7, max_tokens: int = 1500, json_mode: bool = False) -> Dict[str, Any]:
+def call_llm(
+    messages: List[Dict[str, str]],
+    temperature: float = 0.7,
+    max_tokens: int = 1500,
+    json_mode: bool = False,
+    allow_simulator_fallback: bool = False,
+) -> Dict[str, Any]:
     config = get_runtime_llm_config()
     gemini_key = _custom_api_key if _custom_provider == 'gemini' and _custom_api_key else os.environ.get('GEMINI_API_KEY')
     openai_key = _custom_api_key if _custom_provider == 'openai' and _custom_api_key else os.environ.get('OPENAI_API_KEY')
@@ -84,6 +91,8 @@ def call_llm(messages: List[Dict[str, str]], temperature: float = 0.7, max_token
 
         return call_simulator(messages, json_mode)
     except Exception as e:
+        if not allow_simulator_fallback:
+            raise
         print(f"[call_llm] Provider {provider} failed ({e}). Using simulation engine.")
         return call_simulator(messages, json_mode)
 
@@ -104,29 +113,139 @@ def call_simulator(messages: List[Dict[str, str]], json_mode: bool = False) -> D
             extracted_topic = topic_match.group(1).strip() if topic_match else "Curriculum Concept"
             subj_match = re.search(r'Subject:\s*([^\n]+)', last_user_msg)
             extracted_subj = subj_match.group(1).strip() if subj_match else "General Subject"
-            return {'text': json.dumps({
-                "topic": extracted_topic,
-                "sourceReference": f"Section Review: {extracted_topic} in Standard Curriculum",
-                "omittedDetail": f"The core theorem boundary and condition governing {extracted_topic}.",
-                "quizQuestion": f"When applying fundamental operations in {extracted_topic}, which rule must strictly be preserved?",
-                "options": [
-                    f"Terms must be grouped by identical powers/properties before combining.",
-                    f"All coefficients are simply multiplied together regardless of degree.",
-                    f"Variables with unequal exponents can be merged by summing exponents directly.",
-                    f"Signs do not distribute when parentheses are preceded by subtraction."
-                ],
-                "correctOptionIndex": 0,
-                "explanation": f"In {extracted_topic}, operations require preserving structural degrees and grouping like terms with identical powers."
-            }), 'provider': 'simulator', 'model': 'simulated-v1'}
+            transcript_turns = len(re.findall(r'^(Student|Tutor):', last_user_msg, flags=re.MULTILINE))
+            target_count = 4 if transcript_turns >= 6 else 3 if transcript_turns >= 3 else 2
+            pool = [
+                {
+                    "topic": extracted_topic,
+                    "sourceReference": f"Section 1 Review: {extracted_topic} ({extracted_subj})",
+                    "omittedDetail": f"The boundary condition governing when {extracted_topic} rules apply.",
+                    "quizQuestion": f"When applying core principles in {extracted_topic} ({extracted_subj}), which invariant condition must hold?",
+                    "options": [
+                        "Terms and quantities must satisfy the stated domain and unit prerequisites.",
+                        "All coefficients can be combined regardless of underlying structure.",
+                        "Boundary assumptions may be omitted once a final estimate is formed.",
+                        "Signs do not propagate across multi-step transformations."
+                    ],
+                    "correctOptionIndex": 0,
+                    "explanation": f"In {extracted_topic}, valid transformations require preserving the foundational domain and unit constraints.",
+                    "hints": {
+                        "layer1": f"Think about what conditions must remain true before applying rules in {extracted_topic}.",
+                        "layer2": "Look for the option emphasizing structural prerequisites rather than shortcuts.",
+                        "layer3": f"Review the foundational assumption of {extracted_topic}: domain and unit consistency must be preserved throughout."
+                    }
+                },
+                {
+                    "topic": extracted_topic,
+                    "sourceReference": f"Section 2 Proof & Reasoning: {extracted_topic} ({extracted_subj})",
+                    "omittedDetail": f"Why intermediate assumptions in {extracted_topic} change the interpretation of results.",
+                    "quizQuestion": f"During step-by-step analysis of {extracted_topic}, how should intermediate assumptions be verified?",
+                    "options": [
+                        "Only after writing down the final answer.",
+                        "By testing each step directly against the source principle and stated assumptions.",
+                        "By replacing variable constraints with arbitrary averages.",
+                        "By assuming linear scaling holds universally."
+                    ],
+                    "correctOptionIndex": 1,
+                    "explanation": f"Verifying intermediate steps against {extracted_topic}'s core principles prevents hidden logical or algebraic errors.",
+                    "hints": {
+                        "layer1": "Consider when errors usually creep into multi-step reasoning.",
+                        "layer2": "Eliminate choices that delay checking constraints or assume unverified shortcuts.",
+                        "layer3": "Checking each intermediate step directly against the source principle ensures valid conclusions."
+                    }
+                },
+                {
+                    "topic": extracted_topic,
+                    "sourceReference": f"Section 3 Application Notes: {extracted_topic} ({extracted_subj})",
+                    "omittedDetail": f"Distinguishing standard cases from edge exceptions in {extracted_topic}.",
+                    "quizQuestion": f"What is the most reliable way to handle edge exceptions when solving {extracted_topic} problems?",
+                    "options": [
+                        "Ignore special cases unless explicitly graded.",
+                        "Test limiting behavior and edge conditions separately from the general case.",
+                        "Assume every exception follows the inverse of the standard rule.",
+                        "Discard outlier terms before evaluating."
+                    ],
+                    "correctOptionIndex": 1,
+                    "explanation": f"Separately checking limiting and boundary cases confirms whether the general {extracted_topic} formulation applies.",
+                    "hints": {
+                        "layer1": "Think about what differentiates a general rule from a special edge case.",
+                        "layer2": "Reliable problem solving inspects boundary behavior directly.",
+                        "layer3": f"Testing limiting conditions independently reveals where general {extracted_topic} rules apply or need adjustment."
+                    }
+                },
+                {
+                    "topic": extracted_topic,
+                    "sourceReference": f"Section 4 Synthesis: {extracted_topic} ({extracted_subj})",
+                    "omittedDetail": f"Connecting definitions in {extracted_topic} to real evidence from the source.",
+                    "quizQuestion": f"Which conclusion is best supported when connecting concepts in {extracted_topic} to source evidence?",
+                    "options": [
+                        "Memorized labels outweigh causal mechanisms.",
+                        "A valid claim links an observable property directly to its underlying mechanism.",
+                        "Correlation in a single example guarantees universal truth.",
+                        "Source references are optional once key terms are listed."
+                    ],
+                    "correctOptionIndex": 1,
+                    "explanation": f"Source-grounded reasoning pairs observable evidence with the underlying mechanism in {extracted_topic}.",
+                    "hints": {
+                        "layer1": "Focus on what makes an explanation scientifically or logically complete.",
+                        "layer2": "Compare claims that cite evidence versus those based on single examples or rote labels.",
+                        "layer3": "Connecting observable evidence directly to the underlying mechanism is the hallmark of mastery."
+                    }
+                },
+            ]
+            return {
+                'text': json.dumps({
+                    "topic": extracted_topic,
+                    "questionCountReasoning": f"Selected {target_count} distinct questions matching the breadth of {extracted_topic} concepts covered.",
+                    "questions": pool[:target_count],
+                }),
+                'provider': 'simulator',
+                'model': 'simulated-v1'
+            }
         return {'text': json.dumps({"explanation": "I am here to guide your learning and explain foundational concepts step-by-step."}), 'provider': 'simulator', 'model': 'simulated-v1'}
 
-    if 'mentor' in system_prompt.lower() or 'intervention' in system_prompt.lower():
+    if 'intervention' in system_prompt.lower() or 'coaching_question' in system_prompt.lower():
         return {
             'text': json.dumps({
                 "explanation": "I understand you have this assignment, but our family policy guides me to help you learn rather than doing it for you. Let's work through the first step together!",
                 "coaching_question": "What's the very first part you find tricky?",
                 "suggested_next_steps": ["Review the core rule", "Try a smaller practice example"]
             }),
+            'provider': 'simulator',
+            'model': 'simulated-v1'
+        }
+
+    sys_lower = system_prompt.lower()
+    if 'you are nova' in sys_lower:
+        return {
+            'text': (
+                "Ooh, awesome question—let's look at this puzzle from two angles! 🚀\n\n"
+                "**Angle 1 (Big-Picture Intuition):** Picture how the quantities shift together when one piece changes.\n"
+                "**Angle 2 (Underlying Mechanism):** Underneath that intuition is the rule connecting each input to its outcome.\n\n"
+                "**Thought Experiment:** What happens if we push one variable to an extreme right here—which part breaks first?"
+            ),
+            'provider': 'simulator',
+            'model': 'simulated-v1'
+        }
+    if 'you are pip' in sys_lower:
+        return {
+            'text': (
+                "Pip systems online—zero fluff, clean blueprint coming up! 🤖\n\n"
+                "1. **Step 1 (Isolate Inputs):** Pin down exactly what quantities and definitions we have.\n"
+                "2. **Step 2 (Apply the Core Rule):** Run the core relationship systematically.\n"
+                "3. **Step 3 (Trap Check):** Watch out for signs, units, or boundary assumptions.\n\n"
+                "Quick micro-check: Which value belongs in Step 1 first?"
+            ),
+            'provider': 'simulator',
+            'model': 'simulated-v1'
+        }
+    if 'you are moss' in sys_lower:
+        return {
+            'text': (
+                "Let's take a calm breath and grow this idea step by step together. 🌿\n\n"
+                "At its heart, every concept connects naturally back to what you already know, like roots feeding a branch. "
+                "Before we jump into formulas, pause for a moment: what part feels most intuitive to you right now, and what feels fuzzy?"
+            ),
             'provider': 'simulator',
             'model': 'simulated-v1'
         }
@@ -162,19 +281,32 @@ def call_gemini(messages: List[Dict[str, str]], api_key: str, temperature: float
     if system_instruction:
         payload['systemInstruction'] = system_instruction
 
-    res = requests.post(url, json=payload, timeout=35)
-    if not res.ok:
-        raise RuntimeError(f"Gemini API error ({res.status_code}): {res.text}")
+    last_err: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            res = requests.post(url, json=payload, timeout=60)
+            if res.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            if not res.ok:
+                raise RuntimeError(f"Gemini API error ({res.status_code}): {res.text}")
 
-    data = res.json()
-    candidates = data.get('candidates', [])
-    if not candidates:
-        prompt_feedback = data.get('promptFeedback', {})
-        raise RuntimeError(f"Gemini API returned no candidates. Prompt feedback: {prompt_feedback}")
+            data = res.json()
+            candidates = data.get('candidates', [])
+            if not candidates:
+                prompt_feedback = data.get('promptFeedback', {})
+                raise RuntimeError(f"Gemini API returned no candidates. Prompt feedback: {prompt_feedback}")
 
-    parts = candidates[0].get('content', {}).get('parts', [])
-    text = parts[0].get('text', '') if parts else ''
-    return {'text': text, 'provider': 'gemini', 'model': model}
+            parts = candidates[0].get('content', {}).get('parts', [])
+            text = parts[0].get('text', '') if parts else ''
+            return {'text': text, 'provider': 'gemini', 'model': model}
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_err = exc
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise RuntimeError(f"Gemini request failed after retries: {exc}") from exc
+    raise RuntimeError(f"Gemini request failed: {last_err}")
 
 def call_openai(messages: List[Dict[str, str]], api_key: str, temperature: float = 0.7, max_tokens: int = 1500, json_mode: bool = False) -> Dict[str, Any]:
     model = os.environ.get('OPENAI_MODEL', DEFAULT_OPENAI_MODEL)
@@ -194,14 +326,27 @@ def call_openai(messages: List[Dict[str, str]], api_key: str, temperature: float
         'Content-Type': 'application/json'
     }
 
-    res = requests.post(url, json=payload, headers=headers, timeout=35)
-    if not res.ok:
-        raise RuntimeError(f"OpenAI API error ({res.status_code}): {res.text}")
+    last_err: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            res = requests.post(url, json=payload, headers=headers, timeout=60)
+            if res.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            if not res.ok:
+                raise RuntimeError(f"OpenAI API error ({res.status_code}): {res.text}")
 
-    data = res.json()
-    choices = data.get('choices', [])
-    if not choices:
-        raise RuntimeError(f"OpenAI API returned no choices: {data}")
+            data = res.json()
+            choices = data.get('choices', [])
+            if not choices:
+                raise RuntimeError(f"OpenAI API returned no choices: {data}")
 
-    text = choices[0].get('message', {}).get('content', '')
-    return {'text': text, 'provider': 'openai', 'model': model}
+            text = choices[0].get('message', {}).get('content', '')
+            return {'text': text, 'provider': 'openai', 'model': model}
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_err = exc
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise RuntimeError(f"OpenAI request failed after retries: {exc}") from exc
+    raise RuntimeError(f"OpenAI request failed: {last_err}")

@@ -74,8 +74,23 @@ def _migrate_schema(eng):
                 
                 sq_result = conn.execute(text("PRAGMA table_info(source_quizzes)")).fetchall()
                 sq_cols = {row[1] for row in sq_result}
-                if sq_cols and "hints" not in sq_cols:
-                    conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN hints TEXT"))
+                if sq_cols:
+                    if "hints" not in sq_cols:
+                        conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN hints TEXT"))
+                    if "batchId" not in sq_cols:
+                        conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN batchId TEXT"))
+                    if "questionIndex" not in sq_cols:
+                        conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN questionIndex INTEGER NOT NULL DEFAULT 0"))
+                    if "batchSize" not in sq_cols:
+                        conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN batchSize INTEGER NOT NULL DEFAULT 1"))
+                    if "firstAttemptFailed" not in sq_cols:
+                        conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN firstAttemptFailed BOOLEAN NOT NULL DEFAULT 0"))
+                    if "attemptedOptions" not in sq_cols:
+                        conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN attemptedOptions TEXT"))
+                    if "attemptCount" not in sq_cols:
+                        conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN attemptCount INTEGER NOT NULL DEFAULT 0"))
+                    if "isPaused" not in sq_cols:
+                        conn.execute(text("ALTER TABLE source_quizzes ADD COLUMN isPaused BOOLEAN NOT NULL DEFAULT 0"))
                     conn.commit()
             else:
                 # PostgreSQL
@@ -86,6 +101,13 @@ def _migrate_schema(eng):
                 conn.execute(text('ALTER TABLE study_events ADD COLUMN IF NOT EXISTS subject VARCHAR(120)'))
                 conn.execute(text('ALTER TABLE conversations ADD COLUMN IF NOT EXISTS subject VARCHAR(120)'))
                 conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS hints JSONB'))
+                conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS "batchId" VARCHAR(64)'))
+                conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS "questionIndex" INTEGER NOT NULL DEFAULT 0'))
+                conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS "batchSize" INTEGER NOT NULL DEFAULT 1'))
+                conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS "firstAttemptFailed" BOOLEAN NOT NULL DEFAULT FALSE'))
+                conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS "attemptedOptions" JSONB'))
+                conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS "attemptCount" INTEGER NOT NULL DEFAULT 0'))
+                conn.execute(text('ALTER TABLE source_quizzes ADD COLUMN IF NOT EXISTS "isPaused" BOOLEAN NOT NULL DEFAULT FALSE'))
                 conn.commit()
         except Exception as e:
             print(f"[Migration] Auto-migration error: {e}")

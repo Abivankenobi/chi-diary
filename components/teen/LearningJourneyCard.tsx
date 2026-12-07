@@ -295,6 +295,7 @@ export default function LearningJourneyCard({
   const [selectedSubject, setSelectedSubject] = useState<string>(externalSelectedSubject || 'Mathematics');
   const [selectedChapterModal, setSelectedChapterModal] = useState<Chapter | null>(null);
   const [loading, setLoading] = useState(true);
+  const [journeyError, setJourneyError] = useState<string | null>(null);
 
   // Sync externalSelectedSubject if provided
   useEffect(() => {
@@ -332,9 +333,10 @@ export default function LearningJourneyCard({
   const fetchJourney = async (subj: string) => {
     try {
       setLoading(true);
+      setJourneyError(null);
       const res = await fetch(`/api/learning-journey?subject=${encodeURIComponent(subj)}`);
-      const data = await res.json();
-      if (data.journey) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.journey) {
         setJourney(data.journey);
         const chaps: Chapter[] = data.journey.chapters || data.journey.progressionTopics || [];
         const active =
@@ -345,9 +347,13 @@ export default function LearningJourneyCard({
             chapterOrder: active.chapterOrder || 1,
           });
         }
+      } else if (!res.ok) {
+        setJourney(null);
+        setJourneyError(data.detail || `Could not load learning pathway for ${subj}.`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setJourneyError(err?.message || 'Could not reach server to load learning pathway.');
     } finally {
       setLoading(false);
     }
@@ -389,6 +395,22 @@ export default function LearningJourneyCard({
             Loading Learning Pathway...
           </span>
         </div>
+      </div>
+    );
+  }
+
+  if (!journey && journeyError) {
+    return (
+      <div className="bg-white rounded-3xl border-2 border-rose-200 p-8 shadow-xs mb-8 text-center space-y-3">
+        <p className="text-sm font-heading font-black text-rose-800">Learning Pathway Unavailable</p>
+        <p className="text-xs text-rose-700 max-w-md mx-auto">{journeyError}</p>
+        <button
+          type="button"
+          onClick={() => fetchJourney(selectedSubject)}
+          className="px-4 py-2 rounded-xl text-xs font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] cursor-pointer"
+        >
+          Retry
+        </button>
       </div>
     );
   }

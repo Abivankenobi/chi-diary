@@ -1,6 +1,6 @@
 import json
 from typing import Dict, Any, Optional, List
-from backend.llm.provider import call_llm
+from backend.llm.provider import call_llm, get_runtime_llm_config
 
 SCAFFOLD_SYSTEM_PROMPT = """You are an expert pedagogical scaffolding tutor in LearnQuest.
 Your goal is to create a structured 3-Layer Hint System for a student's problem or concept:
@@ -219,8 +219,11 @@ def generate_scaffold_hints(problem: str, subject: str = "Mathematics") -> Dict[
             data = json.loads(raw[start:end+1])
             if "layer1_nudge" in data and "layer2_guided" in data and "layer3_solution" in data:
                 return data
+        raise ValueError("Scaffold JSON missing required hint layers")
     except Exception as e:
         print(f"[Scaffold] Hint generation error: {e}")
+        if get_runtime_llm_config().get("hasKey"):
+            raise RuntimeError(f"Could not generate scaffold hints: {e}")
 
-    # Fallback to subject-aligned curriculum item
+    # Offline key-less mode only
     return get_default_scaffold_for_subject(subject)

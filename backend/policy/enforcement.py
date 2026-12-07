@@ -179,12 +179,12 @@ def process_teen_message_with_enforcement(
     lesson_subject = (lesson_context or {}).get('subject')
     lesson_chapter = (lesson_context or {}).get('chapterName')
     lesson_instructions = ""
+    teaching_guidance = character.get('teachingGuidance') or "Guide the student with clear explanations and thoughtful questions."
     if lesson_chapter:
         lesson_instructions = (
             f"\n\nActive Study Session Lesson:\n"
             f"You are actively teaching \"{lesson_chapter}\" in {lesson_subject or 'their current subject'}.\n"
-            f"- Act as an encouraging Socratic tutor and step-by-step teacher.\n"
-            f"- Ask reflective guiding questions to build student intuition."
+            f"- {teaching_guidance}"
         )
 
     textbook_instructions = ""
@@ -212,13 +212,15 @@ def process_teen_message_with_enforcement(
 
     system_prompt = f"""{character['systemPromptFragment']}
 
-You are conversing with a teenager inside their private AI diary.{lesson_instructions}{textbook_instructions}
+PERSONA ADHERENCE RULE: Always respond strictly in character as {character['name']} ({character['style']}). {teaching_guidance} Even if earlier assistant turns in chat history used another tutor's style, immediately adopt {character['name']}'s voice, pacing, and teaching format above.
+
+You are conversing with a teenager inside their private study notebook & AI tutor.{lesson_instructions}{textbook_instructions}
 Active Family Policies:
 {policy_instructions or 'No custom parental policies active.'}
 
 Important Guidelines:
-1. Maintain your friendly character persona.
-2. If discussing challenges or school, encourage self-discovery, explain concepts, and ask reflective questions.
+1. Maintain {character['name']}'s distinct voice, structure, and teaching style consistently throughout this reply.
+2. If discussing challenges or school, encourage self-discovery, explain concepts, and prompt the student actively rather than spoon-feeding final submission work.
 3. NEVER produce complete submission-ready schoolwork or write assignments for the user."""
 
     try:
