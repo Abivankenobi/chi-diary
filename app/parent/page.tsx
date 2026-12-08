@@ -9,7 +9,7 @@ import SubjectManager from '@/components/parent/SubjectManager';
 import JailbreakReportCard from '@/components/parent/JailbreakReportCard';
 import { ParentAnchorRail, ParentMobileNav, ParentSection } from '@/components/parent/ParentNav';
 import Button from '@/components/ui/Button';
-import { Shield, Plus, CheckCircle, AlertTriangle, ArrowRight, Settings, ExternalLink, Play, Zap } from 'lucide-react';
+import { Shield, Plus, CheckCircle, AlertTriangle, ArrowRight, Settings, ExternalLink, Zap } from 'lucide-react';
 import { PolicyRecord } from '@/lib/policy/versioning';
 
 export default function ParentDashboard() {
@@ -234,13 +234,6 @@ export default function ParentDashboard() {
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   )}
-                  <Link
-                    href="/parent/benchmark"
-                    className="inline-flex items-center gap-2 bg-[#FCD34D] hover:bg-[#FBBF24] text-[#78350F] text-xs font-heading font-black px-4 py-2.5 rounded-xl border-b-2 border-[#D97706] transition-colors min-h-[44px]"
-                  >
-                    <Play className="w-4 h-4" />
-                    <span>Run Red-Team Benchmark</span>
-                  </Link>
                 </div>
               </div>
             </div>

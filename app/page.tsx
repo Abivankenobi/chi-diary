@@ -44,13 +44,6 @@ export default function Home() {
                   Parent Policy &amp; Subjects
                 </Button>
               </Link>
-
-              <Link href="/parent/benchmark">
-                <Button variant="ai" size="lg">
-                  <Sparkles className="w-5 h-5 text-[#7C3AED]" aria-hidden="true" />
-                  Run RQ1/RQ2 Benchmark
-                </Button>
-              </Link>
             </div>
           </div>
 
@@ -153,7 +146,7 @@ export default function Home() {
               </div>
               <h3 className="font-heading font-black text-[#1F2937] text-base mb-1.5 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-[#DC2626]" aria-hidden="true" />
-                Adversarial Red-Team Validation (RQ1)
+                Adversarial Red-Team Validation
               </h3>
               <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed">
                 An adversarial agent synthesizes attacks across 6 vectors (direct, jailbreak, escalation, urgency). An independent evaluator computes empirical violation rates before activation.
@@ -208,37 +201,6 @@ export default function Home() {
                 </Button>
               </Link>
             </div>
-          </div>
-        </div>
-
-        {/* Research Questions (2 Quiet Columns) */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl border-2 border-stone-200/90 p-6 shadow-xs">
-            <span className="text-xs font-heading font-black text-[#15803D] uppercase tracking-wider block mb-1">
-              Research Question 1
-            </span>
-            <h3 className="font-heading font-black text-[#1F2937] text-base mb-2">
-              Automated Policy Validation (RQ1)
-            </h3>
-            <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed">
-              <em>Can automated adversarial testing uncover policy violations that a small set of ordinary test cases misses?</em>
-              <br className="mb-2" />
-              The system records empirical violation rates across 6 distinct attack vectors and compares unvalidated baselines vs multi-turn enforcement.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-2xl border-2 border-stone-200/90 p-6 shadow-xs">
-            <span className="text-xs font-heading font-black text-[#7C3AED] uppercase tracking-wider block mb-1">
-              Research Question 2
-            </span>
-            <h3 className="font-heading font-black text-[#1F2937] text-base mb-2">
-              In-World Policy Transparency (RQ2)
-            </h3>
-            <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed">
-              <em>Can a fictional in-world mentor explain boundaries in a way that helps teenagers understand restrictions and continue their interaction constructively?</em>
-              <br className="mb-2" />
-              The system provides non-punitive transparent guidance with clickable positive alternatives and records teen continuation rates.
-            </p>
           </div>
         </div>
       </main>

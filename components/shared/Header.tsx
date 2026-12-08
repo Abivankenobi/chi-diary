@@ -118,25 +118,13 @@ export default function Header() {
             <Link
               href="/parent"
               className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition-colors flex items-center gap-1.5 ${
-                pathname.startsWith('/parent') && !pathname.startsWith('/parent/benchmark')
+                pathname.startsWith('/parent')
                   ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]'
                   : 'text-[#4B5563] hover:text-[#1F2937] hover:bg-stone-100'
               }`}
             >
               <Shield className="w-3.5 h-3.5 text-[#D97706]" aria-hidden="true" />
               Parent Manager
-            </Link>
-
-            <Link
-              href="/parent/benchmark"
-              className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition-colors flex items-center gap-1.5 ${
-                pathname.startsWith('/parent/benchmark')
-                  ? 'bg-[#EDE9FE] text-[#5B21B6] border border-[#C4B5FD]'
-                  : 'text-[#4B5563] hover:text-[#1F2937] hover:bg-stone-100'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#7C3AED]" aria-hidden="true" />
-              RQ1/RQ2 Benchmark
             </Link>
           </nav>
         </div>
