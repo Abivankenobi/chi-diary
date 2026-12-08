@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Trophy, Star, Flame, Sparkles, ArrowRight, BookOpen, CheckCircle2 } from 'lucide-react';
+import { Trophy, Star, Flame, Sparkles, ArrowRight, BookOpen, CheckCircle2, RotateCcw } from 'lucide-react';
 
 interface SessionSummary {
   subject: string;
@@ -19,12 +19,14 @@ interface SessionDoneCardProps {
   summary: SessionSummary;
   onReturnToTree: () => void;
   onViewNotes: () => void;
+  onRetryLesson?: () => void;
 }
 
 export default function SessionDoneCard({
   summary,
   onReturnToTree,
   onViewNotes,
+  onRetryLesson,
 }: SessionDoneCardProps) {
   return (
     <div className="bg-white rounded-3xl border-2 border-stone-200 shadow-lg p-6 sm:p-10 max-w-2xl mx-auto text-center space-y-6 animate-in zoom-in-95 duration-300">
@@ -115,11 +117,26 @@ export default function SessionDoneCard({
       )}
 
       {/* Actions */}
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        {!summary.chapterMastered && onRetryLesson && (
+          <button
+            type="button"
+            onClick={onRetryLesson}
+            className="w-full sm:w-auto px-6 py-3 rounded-2xl text-xs sm:text-sm font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Continue Studying &amp; Retry</span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={onReturnToTree}
-          className="w-full sm:w-auto px-6 py-3 rounded-2xl text-xs sm:text-sm font-heading font-black text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5"
+          className={`w-full sm:w-auto px-6 py-3 rounded-2xl text-xs sm:text-sm font-heading font-black transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            !summary.chapterMastered && onRetryLesson
+              ? 'text-[#1F2937] bg-stone-100 hover:bg-stone-200 border-2 border-stone-200 shadow-2xs'
+              : 'text-white bg-[#15803D] hover:bg-[#166534] border-b-4 border-[#14532D] shadow-md active:translate-y-0.5'
+          }`}
         >
           <span>Return to Learning Tree</span>
           <ArrowRight className="w-4 h-4" />

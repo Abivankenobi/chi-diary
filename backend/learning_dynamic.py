@@ -454,7 +454,7 @@ def build_daily_quests(db, user_id: str, today_str: str, now: str,
     """Personalised quests for today, scoped per subject when `subject` is provided.
     questTypes match the existing completion hooks:
     explain_concept (notebook save), source_knowledge_check (correct quiz),
-    revise_concepts (correct quiz in the same subject), focus_sprint (15+ min notebook session).
+    revise_concepts (correct quiz in the same subject), quick_revision (reviewing saved subject notes).
     """
     today = datetime.strptime(today_str, "%Y-%m-%d").date()
     clean_subj = " ".join((subject or "").split())
@@ -517,9 +517,13 @@ def build_daily_quests(db, user_id: str, today_str: str, now: str,
         quests.append(quest(f"Revise the {missed.topic} question you missed, then retry a check",
                             "revise_concepts", 20, missed.subject))
 
-    # Two or more days without study (or never studied) -> a short restart sprint.
-    last = _last_activity(db, user_id)
-    if last is None or (today - last.date()).days >= 2:
-        quests.append(quest("Do a 15-minute focus sprint and save your notes", "focus_sprint", 15, "All"))
+    # Quick notes overview & revision inside any chapter modal for this subject
+    revision_subj = active_ch.subject if active_ch else (clean_subj or "All")
+    revision_title = (
+        f"Review your saved {revision_subj} study notes inside a chapter"
+        if revision_subj != "All"
+        else "Review your saved study notes inside a chapter"
+    )
+    quests.append(quest(revision_title, "quick_revision", 15, revision_subj))
 
     return quests

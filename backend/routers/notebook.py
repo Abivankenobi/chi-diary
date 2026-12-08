@@ -33,6 +33,10 @@ class ExtractPointersRequest(BaseModel):
     chapterName: Optional[str] = None
     conversationHistory: Optional[List[Dict[str, Any]]] = None
 
+class RevisionCompleteRequest(BaseModel):
+    subjectName: str
+    chapterName: Optional[str] = None
+
 def parse_pointers(val: Any) -> List[str]:
     if isinstance(val, list):
         return [str(p) for p in val]
@@ -99,6 +103,53 @@ def get_revision_pointers(request: Request, subjectId: Optional[str] = None, sub
         }
     }
 
+@router.post("/revision/complete")
+def complete_quick_revision(req: RevisionCompleteRequest, request: Request):
+    """Completes today's quick_revision quest (+15 XP) when reviewing saved notes for a subject."""
+    user = get_current_user(request)
+    target_id = user["id"] if user["role"] == "teen" else "teen-1"
+    clean_subj = " ".join((req.subjectName or "").split())
+    if not clean_subj:
+        raise HTTPException(status_code=400, detail="subjectName is required")
+
+    from backend.learning_journey import ensure_subject_quests
+
+    with SessionLocal() as db:
+        notes_count = (
+            db.query(NotebookEntry)
+            .filter(
+                NotebookEntry.userId == target_id,
+                func.lower(NotebookEntry.subjectName) == clean_subj.lower(),
+            )
+            .count()
+        )
+        if notes_count == 0:
+            raise HTTPException(
+                status_code=400,
+                detail=f"No saved study notes exist in {clean_subj} yet. Complete a study session first!",
+            )
+
+        ensure_subject_quests(db, target_id, clean_subj)
+        quest_res = complete_matching_quests(
+            db, target_id, ["quick_revision"], subject=clean_subj
+        )
+        db.commit()
+
+    xp_earned = quest_res.get("questXpEarned", 0)
+    already_completed = xp_earned == 0
+    return {
+        "success": True,
+        "subjectName": clean_subj,
+        "alreadyCompletedToday": already_completed,
+        "questXpEarned": xp_earned,
+        "completedQuests": quest_res.get("completedQuests", []),
+        "message": (
+            f"Today's {clean_subj} quick revision quest is already completed!"
+            if already_completed
+            else f"Quick revision completed! +{xp_earned} {clean_subj} XP"
+        ),
+    }
+
 @router.post("")
 @router.post("/entry")
 def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
@@ -163,8 +214,6 @@ def add_notebook_entry(req: CreateNotebookEntryRequest, request: Request):
 
     # Complete daily quests for this subject and award their quest xpReward
     quest_types = ["explain_concept"]
-    if (req.durationMinutes or 25) >= 15:
-        quest_types.append("focus_sprint")
     try:
         from backend.learning_journey import ensure_subject_quests
         with SessionLocal() as db:

@@ -297,6 +297,11 @@ def get_learning_journey_state(user_id: str, subject: Optional[str] = None) -> D
     target_subject = ensure_chapters_for_subject(user_id, requested_subject) or requested_subject
 
     with SessionLocal() as db:
+        # Remove retired focus_sprint quests cleanly so stale cards never linger
+        db.query(LearningQuest).filter(
+            LearningQuest.userId == user_id,
+            LearningQuest.questType == "focus_sprint",
+        ).delete(synchronize_session=False)
         ensure_subject_quests(db, user_id, target_subject, today_str)
         gp = db.query(GamificationProfile).filter_by(userId=user_id).first()
         quests = (

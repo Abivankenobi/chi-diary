@@ -20,6 +20,7 @@ function TeenPortalInner() {
   const [activeChapter, setActiveChapter] = useState<{ subject: string; chapterName: string; chapterOrder: number } | null>(null);
   const [subjectChapters, setSubjectChapters] = useState<Record<string, { chapterName: string; chapterOrder: number }>>({});
   const [isQuickPractice, setIsQuickPractice] = useState(false);
+  const [sessionNonce, setSessionNonce] = useState(0);
   const [progressTab, setProgressTab] = useState<'matrix' | 'notes'>('matrix');
   const [notebookContextForChat, setNotebookContextForChat] = useState<string | undefined>(undefined);
 
@@ -76,11 +77,13 @@ function TeenPortalInner() {
     setActiveChapter({ subject, ...chapter });
     setSubjectChapters((prev) => ({ ...prev, [subject]: chapter }));
     setIsQuickPractice(false);
+    setSessionNonce((n) => n + 1);
     handleViewChange('study');
   };
 
   const handleStartQuickPractice = () => {
     setIsQuickPractice(true);
+    setSessionNonce((n) => n + 1);
     handleViewChange('study');
   };
 
@@ -133,6 +136,8 @@ function TeenPortalInner() {
                   initialChapterName={resolvedChap?.chapterName || `${selectedSubject} Core Concepts`}
                   initialChapterOrder={resolvedChap?.chapterOrder || 1}
                   isQuickPractice={isQuickPractice}
+                  sessionNonce={sessionNonce}
+                  isVisible={currentView === 'study'}
                   onNavigateToLearn={() => handleViewChange('learn')}
                   onNavigateToNotes={() => {
                     setProgressTab('notes');
@@ -195,6 +200,7 @@ function TeenPortalInner() {
                   onNavigateToSubjectPractice={(subj) => {
                     setSelectedSubject(subj);
                     setIsQuickPractice(false);
+                    setSessionNonce((n) => n + 1);
                     handleViewChange('study');
                   }}
                 />

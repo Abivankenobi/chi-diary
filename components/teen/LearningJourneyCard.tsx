@@ -1,7 +1,37 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Target, Award, CheckCircle2, Circle, Flame, Sparkles, BookOpen, ChevronRight, Lock, Unlock, Brain, Check } from 'lucide-react';
+import {
+  Target,
+  Award,
+  CheckCircle2,
+  Circle,
+  Flame,
+  Sparkles,
+  BookOpen,
+  ChevronRight,
+  Lock,
+  Unlock,
+  Brain,
+  Check,
+  ArrowLeft,
+  PenLine,
+  Clock,
+  RefreshCw,
+} from 'lucide-react';
+import MarkdownMath from '@/components/shared/MarkdownMath';
+import { extractUserWrittenNotes } from '@/lib/notebookFormat';
+
+interface SubjectNotebookEntry {
+  id: string;
+  subjectName: string;
+  sessionTitle: string;
+  keyPointers: string[];
+  sessionNotes: string;
+  durationMinutes: number;
+  starsEarned: number;
+  createdAt: string;
+}
 
 interface Quest {
   id: string;
@@ -294,6 +324,11 @@ export default function LearningJourneyCard({
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [selectedSubject, setSelectedSubject] = useState<string>(externalSelectedSubject || 'Mathematics');
   const [selectedChapterModal, setSelectedChapterModal] = useState<Chapter | null>(null);
+  const [modalView, setModalView] = useState<'details' | 'notes'>('details');
+  const [subjectNotes, setSubjectNotes] = useState<SubjectNotebookEntry[]>([]);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [completingRevision, setCompletingRevision] = useState(false);
+  const [revisionFeedback, setRevisionFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [journeyError, setJourneyError] = useState<string | null>(null);
 
@@ -384,6 +419,74 @@ export default function LearningJourneyCard({
   const handleSelectSubject = (subjName: string) => {
     setSelectedSubject(subjName);
     onSelectSubject?.(subjName);
+  };
+
+  const openChapterModal = (chapter: Chapter) => {
+    setSelectedChapterModal(chapter);
+    setModalView('details');
+    setSubjectNotes([]);
+    setRevisionFeedback(null);
+  };
+
+  const handleOpenQuickNotesOverview = async () => {
+    setModalView('notes');
+    setNotesLoading(true);
+    setRevisionFeedback(null);
+    try {
+      const res = await fetch(`/api/notebook/entries?subjectName=${encodeURIComponent(selectedSubject)}&limit=50`);
+      const data = await res.json().catch(() => ({}));
+      const raw: SubjectNotebookEntry[] = Array.isArray(data.entries) ? data.entries : [];
+      const sorted = [...raw].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+      setSubjectNotes(sorted);
+    } catch (err) {
+      console.error('Failed to load subject revision notes:', err);
+      setSubjectNotes([]);
+    } finally {
+      setNotesLoading(false);
+    }
+  };
+
+  const handleCompleteQuickRevision = async () => {
+    if (!selectedChapterModal || completingRevision) return;
+    setCompletingRevision(true);
+    setRevisionFeedback(null);
+    try {
+      const res = await fetch('/api/notebook/revision/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subjectName: selectedSubject,
+          chapterName: selectedChapterModal.chapterName,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setRevisionFeedback(data.message || `Quick revision completed! +${data.questXpEarned || 15} XP`);
+        if (typeof window !== 'undefined') {
+          if ((data.questXpEarned || 0) > 0) {
+            window.dispatchEvent(
+              new CustomEvent('study-reward-earned', {
+                detail: {
+                  message: data.message,
+                  starsEarned: 0,
+                  scoreEarned: data.questXpEarned,
+                },
+              })
+            );
+          }
+          window.dispatchEvent(new CustomEvent('learning-progress-updated', { detail: data }));
+        }
+      } else {
+        setRevisionFeedback(data.detail || 'Could not complete quick revision right now.');
+      }
+    } catch (err) {
+      console.error('Failed to complete quick revision:', err);
+      setRevisionFeedback('Could not reach the server to complete quick revision.');
+    } finally {
+      setCompletingRevision(false);
+    }
   };
 
   if (!journey && loading) {
@@ -562,7 +665,7 @@ export default function LearningJourneyCard({
                     {/* 64px round node button */}
                     <button
                       type="button"
-                      onClick={() => setSelectedChapterModal(chapter)}
+                      onClick={() => openChapterModal(chapter)}
                       className={`w-16 h-16 rounded-full border-4 flex items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95 shadow-xs ${nodeStyle}`}
                       title={`${chapter.chapterName || chapter.topicName} — Chapter ${chapter.chapterOrder}`}
                     >
@@ -572,7 +675,7 @@ export default function LearningJourneyCard({
                     {/* Node details */}
                     <div
                       className="mt-2 text-center max-w-[170px] cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={() => setSelectedChapterModal(chapter)}
+                      onClick={() => openChapterModal(chapter)}
                     >
                       <span className="text-xs font-heading font-black text-[#1F2937] block leading-snug">
                         {chapter.chapterName || chapter.topicName}
@@ -716,79 +819,282 @@ export default function LearningJourneyCard({
       </div>
 
       {/* Chapter Mission Modal */}
-      {selectedChapterModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl border-2 border-stone-200 shadow-2xl p-6 max-w-md w-full space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-heading font-black px-2.5 py-0.5 rounded-full bg-stone-100 text-[#4B5563] border border-stone-200">
-                Chapter {selectedChapterModal.chapterOrder} of 5
-              </span>
-              <button
-                type="button"
-                onClick={() => setSelectedChapterModal(null)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-100 text-sm font-bold"
-              >
-                ✕
-              </button>
-            </div>
+      {selectedChapterModal && (() => {
+        const revisionQuest = (journey.todayQuests as Quest[] | undefined)?.find(
+          (q) => q.questType === 'quick_revision'
+        );
+        const isRevisionDoneToday = Boolean(revisionQuest?.isCompleted);
 
-            <div>
-              <h3 className="text-xl font-heading font-black text-[#1F2937]">
-                {selectedChapterModal.chapterName}
-              </h3>
-              <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">
-                {selectedChapterModal.description || 'Core curriculum unit covering fundamental theorems, derivations, and applications.'}
-              </p>
-            </div>
-
-            <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-stone-500 font-medium">Demonstrated Accuracy:</span>
-                <span className="font-heading font-black text-[#1F2937]">
-                  {Math.round((selectedChapterModal.demonstratedAccuracy || 0) * 100)}%
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-stone-500 font-medium">Mastery Threshold:</span>
-                <span className={`font-heading font-extrabold ${currentAccent.activeText}`}>
-                  &ge; 80% quiz accuracy
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-stone-500 font-medium">Status:</span>
-                <span className="font-heading font-bold">
-                  {selectedChapterModal.isMastered
-                    ? '✓ Mastered'
-                    : selectedChapterModal.isUnlocked
-                    ? 'Unlocked & In Progress'
-                    : '🔒 Locked (Complete previous chapter)'}
-                </span>
-              </div>
-            </div>
-
-            <div className="pt-2">
-              {selectedChapterModal.isUnlocked || selectedChapterModal.isMastered ? (
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
+            <div
+              className={`bg-white rounded-3xl border-2 border-stone-200 shadow-2xl p-6 w-full space-y-4 animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col ${
+                modalView === 'notes' ? 'max-w-2xl' : 'max-w-md'
+              }`}
+            >
+              <div className="flex items-center justify-between shrink-0">
+                {modalView === 'notes' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalView('details');
+                      setRevisionFeedback(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 text-xs font-heading font-bold text-[#374151] hover:text-[#111827] px-2.5 py-1 rounded-xl bg-stone-100 hover:bg-stone-200 transition-colors cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Chapter</span>
+                  </button>
+                ) : (
+                  <span className="text-xs font-heading font-black px-2.5 py-0.5 rounded-full bg-stone-100 text-[#4B5563] border border-stone-200">
+                    Chapter {selectedChapterModal.chapterOrder} of {journey.chapters?.length || 5}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => {
-                    const chap = selectedChapterModal;
                     setSelectedChapterModal(null);
-                    onStartSession?.(selectedSubject, chap);
+                    setModalView('details');
+                    setRevisionFeedback(null);
                   }}
-                  className={`w-full py-3 px-5 rounded-2xl font-heading font-black text-xs sm:text-sm text-white ${currentAccent.buttonBg} ${currentAccent.buttonHover} border-b-4 ${currentAccent.buttonBorder} shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5`}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-100 text-sm font-bold cursor-pointer"
                 >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Start Guided Study Session &rarr;</span>
+                  ✕
                 </button>
+              </div>
+
+              {modalView === 'details' ? (
+                <>
+                  <div>
+                    <h3 className="text-xl font-heading font-black text-[#1F2937]">
+                      {selectedChapterModal.chapterName}
+                    </h3>
+                    <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">
+                      {selectedChapterModal.description || 'Core curriculum unit covering fundamental theorems, derivations, and applications.'}
+                    </p>
+                  </div>
+
+                  <div className="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-stone-500 font-medium">Demonstrated Accuracy:</span>
+                      <span className="font-heading font-black text-[#1F2937]">
+                        {Math.round((selectedChapterModal.demonstratedAccuracy || 0) * 100)}%
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-stone-500 font-medium">Mastery Threshold:</span>
+                      <span className={`font-heading font-extrabold ${currentAccent.activeText}`}>
+                        &ge; 80% quiz accuracy
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-stone-500 font-medium">Status:</span>
+                      <span className="font-heading font-bold">
+                        {selectedChapterModal.isMastered
+                          ? '✓ Mastered'
+                          : selectedChapterModal.isUnlocked
+                          ? 'Unlocked & In Progress'
+                          : '🔒 Locked (Complete previous chapter)'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 space-y-2.5">
+                    {selectedChapterModal.isUnlocked || selectedChapterModal.isMastered ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const chap = selectedChapterModal;
+                            setSelectedChapterModal(null);
+                            onStartSession?.(selectedSubject, chap);
+                          }}
+                          className={`w-full py-3 px-5 rounded-2xl font-heading font-black text-xs sm:text-sm text-white ${currentAccent.buttonBg} ${currentAccent.buttonHover} border-b-4 ${currentAccent.buttonBorder} shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5`}
+                        >
+                          <Sparkles className="w-4 h-4" />
+                          <span>Start Guided Study Session &rarr;</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleOpenQuickNotesOverview}
+                          className="w-full py-2.5 px-4 rounded-2xl font-heading font-bold text-xs sm:text-sm text-[#78350F] bg-[#FEF3C7]/85 hover:bg-[#FEF3C7] border-2 border-[#FDE68A] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2">
+                            <BookOpen className="w-4 h-4 text-[#B45309]" />
+                            <span>Quick Notes Revision ({selectedSubject})</span>
+                          </span>
+                          {isRevisionDoneToday ? (
+                            <span className="text-[11px] font-heading font-black text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] px-2 py-0.5 rounded-full">
+                              ✓ Revised Today
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-heading font-black text-[#92400E] bg-white border border-[#FCD34D] px-2 py-0.5 rounded-full">
+                              +15 XP Quest
+                            </span>
+                          )}
+                        </button>
+                      </>
+                    ) : (
+                      <div className="text-center p-3 rounded-xl bg-stone-100 text-stone-500 text-xs font-medium">
+                        🔒 Locked: Demonstrate &ge;80% mastery on Chapter {selectedChapterModal.chapterOrder - 1} to unlock this mission.
+                      </div>
+                    )}
+                  </div>
+                </>
               ) : (
-                <div className="text-center p-3 rounded-xl bg-stone-100 text-stone-500 text-xs font-medium">
-                  🔒 Locked: Demonstrate &ge;80% mastery on Chapter {selectedChapterModal.chapterOrder - 1} to unlock this mission.
-                </div>
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                    <div>
+                      <h3 className="text-lg font-heading font-black text-[#111827]">
+                        {selectedSubject} Notes Overview
+                      </h3>
+                      <p className="text-xs text-[#4B5563] font-medium">
+                        All notes saved in {selectedSubject} so far (latest first)
+                      </p>
+                    </div>
+                    <span className="text-xs font-heading font-bold text-[#92400E] bg-[#FEF3C7] border border-[#FDE68A] px-2.5 py-1 rounded-full tabular-nums">
+                      {subjectNotes.length} {subjectNotes.length === 1 ? 'Session' : 'Sessions'}
+                    </span>
+                  </div>
+
+                  {/* Scrollable Notes Area */}
+                  <div className="flex-1 overflow-y-auto space-y-4 pr-1 min-h-0">
+                    {notesLoading ? (
+                      <div className="p-10 text-center text-xs text-[#4B5563] animate-pulse">
+                        Loading your study notes...
+                      </div>
+                    ) : subjectNotes.length === 0 ? (
+                      <div className="p-10 text-center text-[#6B7280] space-y-3 border-2 border-stone-200 rounded-2xl bg-stone-50/40">
+                        <BookOpen className="w-10 h-10 text-stone-300 mx-auto" />
+                        <div className="space-y-1">
+                          <p className="text-sm font-heading font-bold text-[#1F2937]">No notes found</p>
+                          <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                            Complete a guided study session on the Study tab to build your permanent revision notes.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleOpenQuickNotesOverview}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-heading font-bold text-white bg-[#15803D] hover:bg-[#166534] shadow-xs cursor-pointer transition-all"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${notesLoading ? 'animate-spin' : ''}`} />
+                          <span>Refresh My Notes</span>
+                        </button>
+                      </div>
+                    ) : (
+                      subjectNotes.map((entry) => {
+                        const pointers = Array.isArray(entry.keyPointers)
+                          ? entry.keyPointers.filter((p) => p && p.trim())
+                          : [];
+                        const userNotes = extractUserWrittenNotes(entry.sessionNotes, pointers);
+                        return (
+                          <div key={entry.id} className="space-y-2">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <h4 className="font-heading font-black text-[#111827] truncate">
+                                {entry.sessionTitle}
+                              </h4>
+                              <span className="text-[11px] text-[#4B5563] flex items-center gap-1 shrink-0 tabular-nums">
+                                <Clock className="w-3 h-3" />
+                                {new Date(entry.createdAt).toLocaleDateString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                              </span>
+                            </div>
+
+                            <div className="bg-[#FEF3C7]/75 border-2 border-[#FDE68A] rounded-2xl p-4 space-y-3.5 text-[#111827]">
+                              {pointers.length > 0 && (
+                                <section className="space-y-1.5">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-heading font-black uppercase tracking-wider text-[#92400E]">
+                                    <Sparkles className="w-3.5 h-3.5 text-[#B45309]" />
+                                    <span>AI-Generated Summary Points</span>
+                                  </div>
+                                  <ul className="space-y-1.5 pl-0.5">
+                                    {pointers.map((p, pIdx) => (
+                                      <li key={pIdx} className="flex items-start gap-2 text-xs leading-relaxed text-[#1F2937]">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-[#B45309] shrink-0 mt-1.5" />
+                                        <div className="min-w-0 flex-1">
+                                          <MarkdownMath content={p} variant="mentor" />
+                                        </div>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </section>
+                              )}
+
+                              {userNotes && (
+                                <section
+                                  className={`space-y-1.5 ${
+                                    pointers.length > 0 ? 'pt-3 border-t border-[#D97706]/30' : ''
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-1.5 text-[11px] font-heading font-black uppercase tracking-wider text-[#78350F]">
+                                    <PenLine className="w-3.5 h-3.5 text-[#92400E]" />
+                                    <span>Your Written Notes</span>
+                                  </div>
+                                  <div className="pl-2.5 border-l-2 border-[#D97706]/50 text-xs leading-relaxed text-[#111827] font-medium">
+                                    <MarkdownMath content={userNotes} variant="mentor" />
+                                  </div>
+                                </section>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {revisionFeedback && (
+                    <div className="p-3 rounded-xl bg-[#DCFCE7] border border-[#86EFAC] text-[#166534] text-xs font-heading font-bold shrink-0">
+                      {revisionFeedback}
+                    </div>
+                  )}
+
+                  {/* Bottom Revision Quest Footer */}
+                  <div className="pt-2 border-t border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+                    {subjectNotes.length > 0 ? (
+                      isRevisionDoneToday ? (
+                        <div className="inline-flex items-center gap-1.5 text-xs font-heading font-black text-[#166534] bg-[#DCFCE7] border border-[#86EFAC] px-3.5 py-2 rounded-xl">
+                          <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
+                          <span>Quick Revision Quest Completed (+15 XP)</span>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleCompleteQuickRevision}
+                          disabled={completingRevision}
+                          className="px-4 py-2.5 rounded-xl font-heading font-black text-xs text-white bg-[#15803D] hover:bg-[#166534] border-b-2 border-[#14532D] disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>{completingRevision ? 'Recording...' : 'Mark Quick Revision Complete (+15 XP)'}</span>
+                        </button>
+                      )
+                    ) : (
+                      <span className="text-xs text-[#4B5563] font-medium">
+                        Save notes in {selectedSubject} first to unlock the +15 XP revision quest.
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const chap = selectedChapterModal;
+                        setSelectedChapterModal(null);
+                        setModalView('details');
+                        onStartSession?.(selectedSubject, chap);
+                      }}
+                      className="px-4 py-2 rounded-xl font-heading font-bold text-xs text-[#1F2937] bg-stone-100 hover:bg-stone-200 border border-stone-200 transition-colors cursor-pointer"
+                    >
+                      Start Guided Session &rarr;
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

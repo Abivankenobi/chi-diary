@@ -187,8 +187,53 @@ def test_daily_quests_follow_student_history():
     assert "Foundations of Geology" in by_type["source_knowledge_check"]["title"]
     assert "Plate Tectonics" in by_type["revise_concepts"]["title"]
     assert by_type["revise_concepts"]["subject"] == "Geology"
-    assert "focus_sprint" in by_type  # last activity 3 days ago
+    assert "quick_revision" in by_type
+    assert by_type["quick_revision"]["subject"] == "Geology"
     assert not any(q["isCompleted"] for q in quests)
+
+
+def test_quick_revision_completes_quest_and_awards_subject_xp():
+    from backend.gamification import complete_matching_quests, get_subject_xp
+    from backend.models_orm import NotebookEntry, GamificationProfile
+
+    user_id = _make_user()
+    ld.ensure_chapters_for_subject(user_id, "Physics")
+    lj.init_learning_journey_for_user(user_id)
+
+    with SessionLocal() as db:
+        lj.ensure_subject_quests(db, user_id, "Physics")
+        db.add(NotebookEntry(
+            id=f"note-{uuid.uuid4()}",
+            userId=user_id,
+            subjectId="subj-2",
+            subjectNumber=2,
+            subjectName="Physics",
+            sessionTitle="Kinematics Review",
+            keyPointers=json.dumps(["Acceleration is the derivative of velocity."]),
+            sessionNotes="Check units m/s^2.",
+            durationMinutes=10,
+            duringStudyHours=0,
+            starsEarned=2,
+            createdAt=now_iso(),
+            updatedAt=now_iso(),
+        ))
+        db.commit()
+
+        before_prof = db.get(GamificationProfile, user_id)
+        before_xp = get_subject_xp(before_prof.subjectXp if before_prof else {}, "Physics")
+        res = complete_matching_quests(db, user_id, ["quick_revision"], subject="Physics")
+        db.commit()
+        after_prof = db.get(GamificationProfile, user_id)
+        after_xp = get_subject_xp(after_prof.subjectXp if after_prof else {}, "Physics")
+
+        assert res["questXpEarned"] == 15
+        assert len(res["completedQuests"]) == 1
+        assert res["completedQuests"][0]["questType"] == "quick_revision"
+        assert after_xp - before_xp == 15
+
+        # Idempotent: repeating in same day does not double-award
+        res_again = complete_matching_quests(db, user_id, ["quick_revision"], subject="Physics")
+        assert res_again["questXpEarned"] == 0
 
 
 def test_correct_quiz_completes_revise_quest():
@@ -308,6 +353,25 @@ def test_per_subject_xp_isolation_and_custom_breakdown():
     astro_row = next(r for r in prof["subjectBreakdown"] if r["subject"] == "Astrophysics")
     assert astro_row["subjectXp"] == state_astro["currentXp"]
     assert astro_row["subjectLevel"] >= 1
+
+    # Add a stale/legacy Chapter row not in configured StudySubjects -> must NOT appear in subjectBreakdown
+    with SessionLocal() as db:
+        from backend.models_orm import Chapter
+        db.add(Chapter(
+            id=f"{user_id}-stale-ch",
+            userId=user_id,
+            subject="AP Calculus BC",
+            chapterName="Stale Limits",
+            chapterOrder=1,
+            isUnlocked=True,
+            isMastered=False,
+            updatedAt=now_iso(),
+        ))
+        db.commit()
+
+    prof2 = get_gamification_profile(user_id)
+    subjects_shown = [r["subject"] for r in prof2["subjectBreakdown"]]
+    assert subjects_shown == ["Astrophysics"]
 
 
 def test_attempted_failed_quiz_triggers_revise_quest_and_quest_pays_xp():

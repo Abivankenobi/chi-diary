@@ -31,6 +31,8 @@ interface StudySessionWorkspaceProps {
   initialChapterName?: string;
   initialChapterOrder?: number;
   isQuickPractice?: boolean;
+  sessionNonce?: number;
+  isVisible?: boolean;
   onNavigateToLearn: () => void;
   onNavigateToNotes: () => void;
 }
@@ -48,6 +50,8 @@ export default function StudySessionWorkspace({
   initialChapterName = 'Quadratic Equations',
   initialChapterOrder = 3,
   isQuickPractice = false,
+  sessionNonce = 0,
+  isVisible = true,
   onNavigateToLearn,
   onNavigateToNotes,
 }: StudySessionWorkspaceProps) {
@@ -197,13 +201,30 @@ export default function StudySessionWorkspace({
     >
   >({});
   const currentSessionKeyRef = useRef<string>(`${initialSubject}::${initialChapterName}`);
+  const lastSessionNonceRef = useRef<number>(sessionNonce);
+  const prevVisibleRef = useRef<boolean>(isVisible);
 
-  // Switch/isolate studio state cleanly whenever subject or chapter changes
+  // If user left via sidebar after finishing a session ('done'), re-entering Study shows Step 1 chat
+  useEffect(() => {
+    if (!prevVisibleRef.current && isVisible && phase === 'done') {
+      setSavedNotesReward(null);
+      setNotesSaveStatus(null);
+      setQuizResult(null);
+      setSummaryData(null);
+      setPhase('lesson');
+      sessionStartTimeRef.current = Date.now();
+    }
+    prevVisibleRef.current = isVisible;
+  }, [isVisible, phase]);
+
+  // Switch/isolate studio state cleanly whenever subject, chapter, or launch trigger changes
   useEffect(() => {
     const nextSubject = initialSubject || 'Mathematics';
     const nextChapter = initialChapterName || `${nextSubject} Core Concepts`;
     const nextKey = `${nextSubject}::${nextChapter}`;
     const prevKey = currentSessionKeyRef.current;
+    const isReentry = lastSessionNonceRef.current !== sessionNonce;
+    lastSessionNonceRef.current = sessionNonce;
 
     if (prevKey !== nextKey) {
       // Persist outgoing draft in memory for that subject/chapter only
@@ -227,6 +248,14 @@ export default function StudySessionWorkspace({
       setSummaryData(null);
       setPhase('lesson');
       sessionStartTimeRef.current = Date.now();
+    } else if (isReentry) {
+      // Re-entering the same chapter (e.g. after finishing with <80%): return cleanly to chat/lesson
+      setSavedNotesReward(null);
+      setNotesSaveStatus(null);
+      setQuizResult(null);
+      setSummaryData(null);
+      setPhase('lesson');
+      sessionStartTimeRef.current = Date.now();
     }
 
     setSubject(nextSubject);
@@ -234,7 +263,7 @@ export default function StudySessionWorkspace({
     if (initialChapterOrder) {
       setChapterOrder(initialChapterOrder);
     }
-  }, [initialSubject, initialChapterName, initialChapterOrder]);
+  }, [initialSubject, initialChapterName, initialChapterOrder, sessionNonce]);
 
   // Scroll companion chat down on new messages
   useEffect(() => {
@@ -959,8 +988,30 @@ export default function StudySessionWorkspace({
       {phase === 'done' && summaryData && (
         <SessionDoneCard
           summary={summaryData}
-          onReturnToTree={onNavigateToLearn}
-          onViewNotes={onNavigateToNotes}
+          onRetryLesson={() => {
+            setSavedNotesReward(null);
+            setNotesSaveStatus(null);
+            setQuizResult(null);
+            setSummaryData(null);
+            setPhase('lesson');
+            sessionStartTimeRef.current = Date.now();
+          }}
+          onReturnToTree={() => {
+            setSavedNotesReward(null);
+            setNotesSaveStatus(null);
+            setQuizResult(null);
+            setSummaryData(null);
+            setPhase('lesson');
+            onNavigateToLearn();
+          }}
+          onViewNotes={() => {
+            setSavedNotesReward(null);
+            setNotesSaveStatus(null);
+            setQuizResult(null);
+            setSummaryData(null);
+            setPhase('lesson');
+            onNavigateToNotes();
+          }}
         />
       )}
     </div>

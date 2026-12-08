@@ -158,14 +158,6 @@ export async function POST(req: NextRequest) {
       SET isCompleted = 1, currentProgress = 1, completedAt = ?
       WHERE userId = ? AND questType = 'explain_concept' AND assignedDate = ? AND isCompleted = 0
     `).run(now, targetUserId, todayStr);
-    // A study session of 15+ minutes completes the "focus sprint" quest
-    if ((Number(durationMinutes) || 25) >= 15) {
-      db.prepare(`
-        UPDATE learning_quests
-        SET isCompleted = 1, currentProgress = 1, completedAt = ?
-        WHERE userId = ? AND questType = 'focus_sprint' AND assignedDate = ? AND isCompleted = 0
-      `).run(now, targetUserId, todayStr);
-    }
   } catch {}
 
   const entry = db.prepare('SELECT * FROM notebook_entries WHERE id = ?').get(entryId) as any;

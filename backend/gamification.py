@@ -437,13 +437,12 @@ def get_gamification_profile(user_id: str) -> Dict[str, Any]:
             else [(name, SUBJECT_COLORS.get(name, "emerald")) for name in DEFAULT_SUBJECT_CHAPTERS.keys()]
         )
 
-        # Include any extra subjects that already have Chapter rows
-        seen_lower = {name.strip().lower() for name, _ in subject_entries}
-        extra_subjects = db.query(Chapter.subject).filter_by(userId=user_id).distinct().all()
-        for (extra_name,) in extra_subjects:
-            if extra_name and extra_name.strip().lower() not in seen_lower:
-                subject_entries.append((extra_name, SUBJECT_COLORS.get(extra_name, "emerald")))
-                seen_lower.add(extra_name.strip().lower())
+        # Only fall back to Chapter.subject when no configured StudySubjects exist yet
+        if not subject_entries:
+            extra_subjects = db.query(Chapter.subject).filter_by(userId=user_id).distinct().all()
+            for (extra_name,) in extra_subjects:
+                if extra_name:
+                    subject_entries.append((extra_name, SUBJECT_COLORS.get(extra_name, "emerald")))
 
         xp_map = profile.get('subjectXp') or {}
         subject_breakdown = []
